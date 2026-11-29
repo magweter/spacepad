@@ -7,6 +7,7 @@ import 'package:spacepad/components/spinner.dart';
 import 'package:spacepad/controllers/dashboard_controller.dart';
 import 'package:spacepad/date_format_helper.dart';
 import 'package:get/get.dart';
+import 'package:spacepad/models/display_block.dart';
 import 'package:spacepad/theme.dart';
 import 'package:tailwind_components/tailwind_components.dart';
 import 'dart:math' show max;
@@ -132,16 +133,17 @@ class _DashboardPageState extends State<DashboardPage> {
   /// status colour, or the glass ground with the status glow behind the content.
   ///
   /// Shared by every timeline layout, so a theme is drawn the same way in all of them.
-  Widget _buildFrame(BuildContext context, DashboardController controller, double cornerRadius, Widget child) {
+  Widget _buildFrame(BuildContext context, DashboardController controller, double cornerRadius, Widget child, {Color? border}) {
     final glass = controller.isGlassTheme;
     final tone = controller.tone;
     final radius = BorderRadius.circular(cornerRadius);
 
-    final Color borderColor = glass
-        ? GlassTokens.statusColor(tone)
-        : (controller.isTransitioning || controller.isCheckInActive
-            ? TWColors.amber_500
-            : (controller.isReserved ? TWColors.rose_600 : TWColors.green_600));
+    final Color borderColor = border ??
+        (glass
+            ? GlassTokens.statusColor(tone)
+            : (controller.isTransitioning || controller.isCheckInActive
+                ? TWColors.amber_500
+                : (controller.isReserved ? TWColors.rose_600 : TWColors.green_600)));
 
     final content = Padding(padding: _getInnerPadding(context), child: child);
 
@@ -157,7 +159,7 @@ class _DashboardPageState extends State<DashboardPage> {
         imageUrl: controller.globalSettings.value?.backgroundImageUrl,
         borderRadius: radius,
         color: glass ? GlassTokens.ground : Colors.black,
-        child: glass ? GlassGlow(tone: tone, child: content) : content,
+        child: glass && border == null ? GlassGlow(tone: tone, child: content) : content,
       ),
     );
   }
@@ -259,6 +261,53 @@ class _DashboardPageState extends State<DashboardPage> {
         ),
       );
     });
+  }
+
+  /// The screen of a paused display: the header, then what is going on and who can change it. No
+  /// meetings and no booking: they would suggest the room is in use.
+  Widget _buildBlocked(BuildContext context, DashboardController controller, bool isPhone, DisplayBlock block) {
+    final titleSize = _sp(context, 44);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildHeader(context, controller, isPhone),
+        Expanded(
+          child: Column(
+            key: const ValueKey('display-blocked'),
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'display_paused_title'.tr,
+                style: FontService.instance.getTextStyle(
+                  fontFamily: controller.currentFontFamily.value,
+                  fontSize: titleSize,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                  height: 1.15,
+                  letterSpacing: -0.02 * titleSize,
+                ),
+              ),
+              SizedBox(height: isPhone ? 8 : _sp(context, 14)),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: _sp(context, 620)),
+                child: Text(
+                  'display_paused_body'.tr,
+                  style: FontService.instance.getTextStyle(
+                    fontFamily: controller.currentFontFamily.value,
+                    fontSize: _sp(context, 20),
+                    fontWeight: FontWeight.w400,
+                    color: TWColors.gray_400,
+                    height: 1.4,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
   }
 
   /// The top row: clock, stale-data warning, admin actions and the room name.
@@ -521,6 +570,16 @@ class _DashboardPageState extends State<DashboardPage> {
           if (controller.loading.value) {
             return Center(
               child: Spinner(size: 40, thickness: 4, color: AppTheme.platinum),
+            );
+          }
+
+          // Paused: say so instead of the room status, in grey, the colour of a display that is
+          // not in use. The header stays, so the admin actions remain reachable.
+          final block = controller.displayBlock.value;
+          if (block != null) {
+            return _buildFrame(
+              context, controller, cornerRadius, _buildBlocked(context, controller, isPhone, block),
+              border: TWColors.gray_600,
             );
           }
 

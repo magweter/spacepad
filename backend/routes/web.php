@@ -4,6 +4,7 @@ use App\Http\Controllers\AdminAlertController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AdminMergeController;
 use App\Http\Controllers\AdminRoadmapController;
+use App\Http\Controllers\AdminTabletController;
 use App\Http\Controllers\AdminWorkspaceController;
 use App\Http\Controllers\Auth\GoogleController;
 use App\Http\Controllers\Auth\LoginController;
@@ -35,6 +36,7 @@ use App\Http\Controllers\SupportController;
 use App\Http\Controllers\WorkspaceController;
 use App\Http\Controllers\WorkspaceInvitationController;
 use App\Http\Controllers\WorkspaceMemberController;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 // Public board routes (no authentication required)
@@ -130,7 +132,7 @@ Route::middleware(['auth', 'user.update-last-activity'])->group(function () {
     Route::get('/displays/new/live', [FirstDisplayController::class, 'live'])->name('setup.first-display.live');
     Route::post('/displays/new/it-request', [FirstDisplayController::class, 'itRequest'])->name('setup.first-display.it-request');
     // The old address, still in sent emails (the request to an IT admin) and bookmarks.
-    Route::get('/setup/first-display', fn (\Illuminate\Http\Request $request) => redirect()->route('setup.first-display', $request->query()));
+    Route::get('/setup/first-display', fn (Request $request) => redirect()->route('setup.first-display', $request->query()));
 
     Route::post('/outlook-accounts/auth', [OutlookAccountsController::class, 'auth'])->name('outlook-accounts.auth');
     Route::post('/outlook-accounts/booking-method', [OutlookAccountsController::class, 'setBookingMethod'])->name('outlook-accounts.set-booking-method');
@@ -233,6 +235,8 @@ Route::middleware(['auth', 'user.update-last-activity'])->group(function () {
         ->name('admin.workspaces.features');
     Route::post('/admin/users/{user}/impersonate', [AdminController::class, 'impersonate'])->name('admin.users.impersonate');
     Route::post('/admin/stop-impersonating', [AdminController::class, 'stopImpersonating'])->name('admin.stop-impersonating');
+
+    Route::get('/admin/tablets', [AdminTabletController::class, 'index'])->name('admin.tablets.index');
 
     Route::get('/admin/merge', [AdminMergeController::class, 'index'])->name('admin.merge.index');
     Route::post('/admin/merge/preview', [AdminMergeController::class, 'preview'])->name('admin.merge.preview');

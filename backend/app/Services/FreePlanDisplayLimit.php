@@ -11,17 +11,20 @@ use Illuminate\Support\Facades\DB;
  * The free plan has one active display per workspace.
  *
  * Creating a second display already needs Pro, so a free workspace only ends up with more
- * than one when it gets them some other way: a subscription that ran out, or two workspaces
- * that were combined. The extra displays then wait as REQUIRES_PRO until the workspace has
- * Pro again, and come back on their own when it does.
+ * than one when it gets them some other way: a trial or subscription that ended, or two
+ * workspaces that were combined. The extra displays are then paused, marked paused_for_plan
+ * so they are told apart from displays someone paused by hand, and come back on their own
+ * once the workspace has Pro again.
  *
- * Callers decide when this runs. Nothing here looks at history: apply() on a workspace that
- * has been free for years would pause its displays too, which is why only transitions call it.
+ * apply() is safe to run again and again: it only ever pauses what is live beyond the first
+ * display. Callers decide when it runs (trial or subscription ended, a merge, the scheduled
+ * catch-up); it does not look at history, so a workspace that has been free for years would
+ * get its extra displays paused too.
  */
 class FreePlanDisplayLimit
 {
     /**
-     * Statuses of a display that is in use, as opposed to switched off or waiting for Pro.
+     * Statuses of a display that is in use, as opposed to paused.
      *
      * @return array<int, DisplayStatus>
      */
@@ -39,9 +42,9 @@ class FreePlanDisplayLimit
     }
 
     /**
-     * Keep the oldest live display, let the others wait for Pro.
+     * Keep the oldest live display, pause the others.
      *
-     * @return int how many displays now wait for Pro
+     * @return int how many displays were paused now
      */
     public function apply(Workspace $workspace): int
     {
@@ -57,11 +60,11 @@ class FreePlanDisplayLimit
             ->skip(1);
 
         foreach ($extra as $display) {
-            $display->update(['status' => DisplayStatus::REQUIRES_PRO]);
+            $display->update(['status' => DisplayStatus::DEACTIVATED, 'paused_for_plan' => true]);
         }
 
         if ($extra->isNotEmpty()) {
-            logger()->info('Free plan: displays now wait for Pro', [
+            logger()->info('Free plan: displays paused', [
                 'workspace_id' => $workspace->id,
                 'display_ids' => $extra->pluck('id')->values()->all(),
             ]);
@@ -71,7 +74,8 @@ class FreePlanDisplayLimit
     }
 
     /**
-     * Bring back every display that waited for Pro, once the workspace has it.
+     * Bring back every display the free plan paused, once the workspace has Pro. Displays paused
+     * by hand stay paused.
      *
      * @return int how many displays came back
      */
@@ -82,25 +86,25 @@ class FreePlanDisplayLimit
         }
 
         $waiting = $workspace->displays()
-            ->where('status', DisplayStatus::REQUIRES_PRO)
+            ->where('paused_for_plan', true)
             ->withCount('devices')
             ->get();
 
         foreach ($waiting as $display) {
-            $display->update(['status' => $this->resumedStatus($display)]);
+            $display->update(['status' => $this->resumedStatus($display), 'paused_for_plan' => false]);
         }
 
         return $waiting->count();
     }
 
     /**
-     * Swap which display is the free one: the chosen display comes back, the live one waits.
+     * Swap which display is the free one: the chosen display comes back, the live one is paused.
      */
     public function makeActive(Display $display): void
     {
         $workspace = $display->workspace;
 
-        if (! $workspace || ! $display->requiresPro()) {
+        if (! $workspace || ! $display->isPausedForPlan()) {
             return;
         }
 
@@ -113,10 +117,10 @@ class FreePlanDisplayLimit
         DB::transaction(function () use ($workspace, $display) {
             $workspace->displays()
                 ->whereIn('status', self::liveStatuses())
-                ->update(['status' => DisplayStatus::REQUIRES_PRO]);
+                ->update(['status' => DisplayStatus::DEACTIVATED, 'paused_for_plan' => true]);
 
             $display->loadCount('devices');
-            $display->update(['status' => $this->resumedStatus($display)]);
+            $display->update(['status' => $this->resumedStatus($display), 'paused_for_plan' => false]);
         });
     }
 
@@ -131,6 +135,14 @@ class FreePlanDisplayLimit
                 ->whereKeyNot($display->id)
                 ->whereIn('status', self::liveStatuses())
                 ->exists();
+    }
+
+    /**
+     * How many displays the free plan has paused in this workspace, while it is on the free plan.
+     */
+    public function pausedCount(Workspace $workspace): int
+    {
+        return $this->applies($workspace) ? $workspace->displays()->where('paused_for_plan', true)->count() : 0;
     }
 
     /**

@@ -2,7 +2,6 @@
 
 namespace App\Console\Commands;
 
-use App\Enums\DisplayStatus;
 use App\Models\Workspace;
 use App\Services\FreePlanDisplayLimit;
 use Illuminate\Console\Command;
@@ -50,7 +49,7 @@ class FreePlanDisplays extends Command
             }
 
             $count = $freePlan->apply($workspace);
-            $this->info("{$count} display(s) in \"{$workspace->name}\" now wait for Pro.");
+            $this->info("{$count} display(s) in \"{$workspace->name}\" paused.");
 
             return self::SUCCESS;
         }
@@ -89,7 +88,7 @@ class FreePlanDisplays extends Command
     {
         $released = 0;
         Workspace::query()
-            ->whereHas('displays', fn ($query) => $query->where('status', DisplayStatus::REQUIRES_PRO))
+            ->whereHas('displays', fn ($query) => $query->where('paused_for_plan', true))
             ->each(function (Workspace $workspace) use ($freePlan, &$released) {
                 $released += $freePlan->release($workspace);
             });
@@ -110,7 +109,7 @@ class FreePlanDisplays extends Command
             $paused += $freePlan->apply($workspace);
         });
 
-        $this->info("{$released} display(s) back, {$paused} display(s) now wait for Pro.");
+        $this->info("{$released} display(s) back, {$paused} display(s) paused.");
 
         return self::SUCCESS;
     }

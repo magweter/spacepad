@@ -87,6 +87,24 @@ day shown, not just today.
 - Tap the indicator to manually trigger a refresh — this also resets the retry schedule
 - While the server stays unreachable the tablet retries with increasing delays (up to 10 minutes) instead of every minute, so a whole building of tablets does not hammer a recovering server
 
+### Paused Displays
+- A paused display (paused by hand, or by the free plan) shows a grey screen with the title "This display
+  is paused" that asks to have an admin open the Spacepad management portal, instead of the last known
+  meetings. Booking and the LED strips are off; the admin actions stay in the header
+- The server answers with `error_code: display_paused` and the room name, so the app tells it apart
+  from other errors; older servers are recognised by their message
+- The tablet keeps checking at the normal pace and shows the room again within a minute or two of
+  being resumed or upgraded
+
+### App Version
+- The app sends its version (`X-App-Version`, as in pubspec: 1.6.6+22) with every request; the device
+  stores it when it changes
+- The portal shows each tablet's app version in the display details and the Devices tooltip, with a
+  note when a newer version is out (`TABLET_APP_LATEST_VERSION`, or else the newest version any tablet
+  on the instance reported)
+- Admins see a Tablet apps tab: tablets per version, share, active in the last 7 days, workspaces and
+  last seen, with older apps that do not report a version counted as "Not reported"
+
 ---
 
 ## Display Settings (Pro)
@@ -302,10 +320,16 @@ a separate account with its own invisible set of displays.
   short question about why. Pro stays active until the end of the paid period, and the page shows that
   date. A subscription cancelled through the billing portal or a Lemon Squeezy email gets the same
   question on the dashboard, once; taking the cancellation back removes it
-- **Back to the free plan**: when a subscription has definitively ended, the oldest display stays active
-  and the others show "Requires Pro" until the workspace upgrades again, at which point they come back
-  on their own. A failed payment that is still being retried changes nothing. On the dashboard you can
-  pick which display is the active one
+- **Back to the free plan**: the free plan keeps one display on. When a trial or subscription has
+  definitively ended (the expiry webhook, or the scheduled catch-up for a missed one), or two workspaces
+  are merged without Pro, the oldest display stays active and the others are paused (`paused_for_plan`).
+  The same action runs in every case and can run again without changing more. A failed payment that is
+  still being retried changes nothing
+- The overview lists them under Needs attention ("2 displays are paused") with why and an Upgrade
+  button, and a popup with the paused displays opens once after every sign-in. On the Displays page, Make active
+  picks which display stays on
+- Upgrading brings back the displays the free plan paused; displays someone paused by hand stay paused.
+  Pausing or resuming a display by hand takes it out of the free plan's pause
 
 ---
 
@@ -340,7 +364,7 @@ a separate account with its own invisible set of displays.
   tablet offline, no data yet, paused, then rooms that work), free first, in use first. It
   remembers the choice in the browser
 - **Room and Devices are separate columns.** Room is what the calendar says about the room (Free,
-  In use, Waiting for check-in, Not loaded, Sync failed, No data yet, Paused, Waiting for Pro); Devices
+  In use, Waiting for check-in, Not loaded, Sync failed, No data yet, Paused); Devices
   is whether its tablets are online (Online, Offline with last seen, No tablet). A room with an
   offline tablet still shows Free or In use. The status filter also finds Tablet offline and No tablet
 - **Adding a display** — the first display walks through Calendar, Room and Tablet ("Set up your

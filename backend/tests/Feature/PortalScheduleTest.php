@@ -68,7 +68,7 @@ test('a calendar that fails shows as not loaded instead of failing the whole day
 
 test('a paused room is not asked for another day', function () {
     [$user, $display] = scheduleRoom();
-    $display->update(['status' => DisplayStatus::REQUIRES_PRO]);
+    $display->update(['status' => DisplayStatus::DEACTIVATED, 'paused_for_plan' => true]);
     $this->mock(EventService::class)->shouldNotReceive('getEventsForDisplay');
 
     $this->actingAs($user)->getJson(route('schedule.day', ['date' => '2026-11-20', 'offset' => 0]))
@@ -121,7 +121,7 @@ test('the portal follows the room rules the tablet follows', function () {
 
     // A paused room.
     [$user, $display] = scheduleRoom();
-    $display->update(['status' => DisplayStatus::REQUIRES_PRO]);
+    $display->update(['status' => DisplayStatus::DEACTIVATED, 'paused_for_plan' => true]);
     $this->actingAs($user)->postJson(route('schedule.check-in', [$display, 'abc']))->assertForbidden();
 });
 

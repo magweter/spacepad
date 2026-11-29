@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Enums\WorkspaceRole;
 use App\Models\PortalAlert;
+use App\Services\FreePlanDisplayLimit;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -40,6 +41,8 @@ class HandleInertiaRequests extends Middleware
             'alerts' => fn () => $user && $user->isOnboarded() && ! $request->routeIs('setup.first-display*')
                 ? PortalAlert::forUser($user)
                 : [],
+            // Displays the free plan paused, for the popup that opens once per sign-in.
+            'planPause' => fn () => $user && $user->isOnboarded() ? $this->planPause($request) : null,
             'app' => [
                 'selfHosted' => (bool) config('settings.is_self_hosted'),
                 'recaptchaSiteKey' => config('recaptchav3.sitekey') ?: null,
@@ -50,6 +53,35 @@ class HandleInertiaRequests extends Middleware
                 ],
                 'emailLogin' => ! config('settings.disable_email_login'),
             ],
+        ];
+    }
+
+    /**
+     * The displays the free plan paused in the selected workspace, or null when there are none.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function planPause(Request $request): ?array
+    {
+        $workspace = $request->user()->getSelectedWorkspace();
+        $freePlan = app(FreePlanDisplayLimit::class);
+
+        if (! $workspace || $freePlan->pausedCount($workspace) === 0) {
+            return null;
+        }
+
+        $paused = $workspace->displays()->where('paused_for_plan', true)->orderBy('name')->get(['id', 'name', 'display_name']);
+
+        return [
+            'workspace' => $workspace->id,
+            'count' => $paused->count(),
+            'names' => $paused->take(5)->map(fn ($d) => $d->display_name ?: $d->name)->values()->all(),
+            // A trial or subscription that ended, as opposed to a workspace that never had Pro
+            // (two free workspaces combined).
+            'proEnded' => $workspace->subscriptions()->exists(),
+            'displaysUrl' => route('displays.index'),
+            // Signing in starts a new session, so the popup shows once after every sign-in.
+            'session' => substr(hash('sha256', $request->session()->getId()), 0, 12),
         ];
     }
 

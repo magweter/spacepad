@@ -44,8 +44,7 @@ export function useRoomDay(rooms, now, { day = null, fullDay = false } = {}) {
     // The room's state, from its calendar. Whether its tablet is online is a separate thing, shown
     // with the devices: a room is free or in use whatever the tablet on its door is doing.
     function status(room) {
-        if (room.status === 'requires_pro') return { key: 'offline', label: 'Waiting for Pro', detail: 'the free plan has one active display' };
-        if (room.status === 'deactivated') return { key: 'offline', label: 'Paused', detail: '' };
+        if (room.status === 'deactivated') return { key: 'offline', label: 'Paused', detail: room.pausedForPlan ? 'the free plan keeps one display on' : '' };
         if (room.error) return { key: 'attention', label: 'Not loaded', detail: room.error };
         if (!room.hasData) return { key: 'offline', label: 'No data yet', detail: 'waiting for the calendar' };
         if (!isToday.value) {

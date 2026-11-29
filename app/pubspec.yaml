@@ -54,6 +54,7 @@ dependencies:
   timezone: ^0.10.0
   flutter_udid: ^4.0.0
   calendar_view: ^1.4.0
+  package_info_plus: ^9.0.1
 
 dev_dependencies:
   flutter_test:

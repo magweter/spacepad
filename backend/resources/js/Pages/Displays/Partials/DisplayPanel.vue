@@ -77,7 +77,7 @@ const heading = 'text-xs font-semibold tracking-[0.04em] text-muted uppercase';
                 </button>
 
                 <div class="inline-flex h-9 overflow-hidden rounded-md border border-line bg-surface">
-                    <button v-if="display.status === 'requires_pro'" type="button" :disabled="busy" title="Use this display instead of the current active one"
+                    <button v-if="display.pausedForPlan" type="button" :disabled="busy" title="Use this display instead of the current active one"
                             class="inline-flex items-center gap-1.5 px-3 text-[13px] whitespace-nowrap font-semibold text-ink-2 hover:bg-surface-raised hover:text-ink disabled:opacity-50" @click="emit('makeActive')">
                         <Icon name="play" :size="14" />Make active
                     </button>
@@ -101,8 +101,8 @@ const heading = 'text-xs font-semibold tracking-[0.04em] text-muted uppercase';
                 <Notice v-if="display.status === 'error'" tone="warning" title="Calendar sync failed">
                     Try reconnecting the calendar account, then resume the display.
                 </Notice>
-                <Notice v-else-if="display.status === 'requires_pro'" tone="warning" title="Waiting for Pro" action="See Pro" @action="openUpgrade('displays')">
-                    The free plan shows one display. Make this one the active display, or upgrade to bring them all back.
+                <Notice v-else-if="display.pausedForPlan" tone="warning" title="Paused by the free plan" action="Upgrade to Pro" @action="openUpgrade('displays')">
+                    The free plan keeps one display on. Make this one the active display, or upgrade and every paused display comes back by itself.
                 </Notice>
                 <Notice v-else-if="display.status === 'deactivated'" tone="neutral" title="Paused">
                     The tablet shows no room information until you resume the display.
@@ -115,7 +115,8 @@ const heading = 'text-xs font-semibold tracking-[0.04em] text-muted uppercase';
                             <Icon name="tablet" :size="18" class="flex-none text-ink-3" />
                             <span class="flex min-w-0 flex-1 flex-col">
                                 <span class="truncate font-semibold">{{ t.name || 'Tablet' }}</span>
-                                <span class="text-xs text-muted">{{ t.lastSeen ? `Last seen ${t.lastSeen}` : 'Not seen yet' }}</span>
+                                <span class="text-xs text-muted">{{ t.lastSeen ? `Last seen ${t.lastSeen}` : 'Not seen yet' }}{{ t.appVersion ? `, app ${t.appVersion}` : '' }}</span>
+                                <span v-if="t.updateAvailable" class="mt-1 text-xs font-semibold text-checkin-text">An app update is available. Update Spacepad from the tablet's app store.</span>
                             </span>
                             <span :class="['sp-badge', t.online ? 'sp-badge-available' : 'sp-badge-offline']"><StatusDot :status="t.online ? 'available' : 'offline'" />{{ t.online ? 'Online' : 'Offline' }}</span>
                         </li>

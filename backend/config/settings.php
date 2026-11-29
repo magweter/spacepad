@@ -17,6 +17,10 @@ return [
     'trial_ending_soon_webhook_url' => env('TRIAL_ENDING_SOON_WEBHOOK_URL'),
     'trial_ending_tomorrow_webhook_url' => env('TRIAL_ENDING_TOMORROW_WEBHOOK_URL'),
 
+    // The newest version of the tablet app, to tell people when a tablet should update. Empty:
+    // the newest version any tablet on this instance has reported (TabletAppVersion::latest).
+    'tablet_app_latest_version' => env('TABLET_APP_LATEST_VERSION'),
+
     'license_server' => env('LICENSE_SERVER', 'https://app.spacepad.io'),
 
     'cloud_hosted_pro_plan_id' => env('CLOUD_HOSTED_PRO_PLAN_ID'),

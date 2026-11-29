@@ -67,7 +67,7 @@ it('returns 400 when display is deactivated', function () {
     $this->actingAs($this->device)
         ->getJson('/api/events')
         ->assertStatus(400)
-        ->assertJson(['message' => 'Display is deactivated']);
+        ->assertJson(['message' => 'This display is paused.', 'error_code' => 'display_paused']);
 });
 
 it('returns outlook events in the correct format', function () {

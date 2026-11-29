@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Enums\AccountStatus;
 use App\Enums\CancellationReason;
-use App\Enums\DisplayStatus;
 use App\Enums\GoogleBookingMethod;
 use App\Enums\PermissionType;
 use App\Models\CalDAVAccount;
@@ -227,13 +226,16 @@ class OverviewController extends Controller
 
         array_push($notices, ...$this->calendarNotices($workspace, $displays));
 
-        $paused = $displays->filter(fn (Display $d) => $d->status === DisplayStatus::REQUIRES_PRO)->count();
+        // Displays the free plan paused. The portal also opens a popup about them once per sign-in.
+        $paused = $displays->filter(fn (Display $d) => $d->isPausedForPlan())->count();
         if ($paused > 0) {
             $notices[] = [
                 'tone' => 'danger', 'tag' => 'Paused',
                 'title' => $paused === 1 ? '1 display is paused' : "{$paused} displays are paused",
-                'body' => 'The free plan shows one display. Upgrade to Pro to bring the others back.',
-                'cta' => 'See Pro', 'href' => route('billing.index'), 'upgrade' => 'displays',
+                'body' => $workspace->subscriptions()->exists()
+                    ? 'Pro ended for this workspace. The free plan keeps your first display on. Upgrade and the others come back by themselves.'
+                    : 'The free plan keeps your first display on. Upgrade and the others come back by themselves.',
+                'cta' => 'Upgrade to Pro', 'href' => route('billing.index'), 'upgrade' => 'displays',
             ];
         }
 

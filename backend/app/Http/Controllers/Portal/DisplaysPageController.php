@@ -11,6 +11,7 @@ use App\Models\Display;
 use App\Models\DisplayProfile;
 use App\Support\PortalEvents;
 use App\Support\PortalShell;
+use App\Support\TabletAppVersion;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -112,6 +113,7 @@ class DisplaysPageController extends Controller
             'name' => $d->name,
             'online' => $d->last_activity_at?->gt(now()->subMinutes(self::ONLINE_MINUTES)) ?? false,
             'lastSeen' => $d->last_activity_at?->diffForHumans(),
+            ...TabletAppVersion::forDevice($d),
         ];
 
         return [
@@ -130,6 +132,7 @@ class DisplaysPageController extends Controller
             'displayName' => $display->display_name,
             'status' => $display->status?->value,
             'statusLabel' => $display->status?->label(),
+            'pausedForPlan' => $display->isPausedForPlan(),
             'calendar' => $this->calendar($display->calendar),
             'profile' => $display->profile ? [
                 'name' => $display->profile->name,

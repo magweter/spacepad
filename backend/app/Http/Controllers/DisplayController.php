@@ -240,7 +240,8 @@ class DisplayController extends Controller
                 ->with('error', 'The free plan has one active display. Upgrade to Pro to use more.');
         }
 
-        $display->update(['status' => $data['status']]);
+        // Paused or resumed by hand: no longer the free plan's doing, so Pro does not bring it back.
+        $display->update(['status' => $data['status'], 'paused_for_plan' => false]);
 
         return $this->backTo($request, $display)
             ->with('status', 'Display status has been changed.');

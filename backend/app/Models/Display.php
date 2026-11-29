@@ -28,6 +28,7 @@ class Display extends Model
         'capacity',
         'calendar_id',
         'status',
+        'paused_for_plan',
         'last_sync_at',
         'last_event_at',
     ];
@@ -37,6 +38,7 @@ class Display extends Model
         'last_event_at' => 'datetime',
         'capacity' => 'integer',
         'status' => DisplayStatus::class,
+        'paused_for_plan' => 'boolean',
     ];
 
     public function calendar(): BelongsTo
@@ -112,11 +114,12 @@ class Display extends Model
     }
 
     /**
-     * Whether this display waits for the workspace to get Pro (free plan: one active display).
+     * Whether the free plan paused this display (it keeps one display on), as opposed to someone
+     * pausing it by hand. These come back by themselves once the workspace has Pro.
      */
-    public function requiresPro(): bool
+    public function isPausedForPlan(): bool
     {
-        return $this->status === DisplayStatus::REQUIRES_PRO;
+        return $this->isDeactivated() && $this->paused_for_plan;
     }
 
     public function updateLastEventAt(?Carbon $date = null): void

@@ -50,7 +50,7 @@ class PortalScheduleController extends Controller
         $rooms = Display::where('workspace_id', $workspace->id)->orderBy('name')->get()
             ->map(function (Display $display) use ($date, $day, $deadline, $viewer) {
                 $usable = $display->calendar_id !== null
-                    && ! in_array($display->status, [DisplayStatus::DEACTIVATED, DisplayStatus::REQUIRES_PRO], true);
+                    && ! in_array($display->status, [DisplayStatus::DEACTIVATED], true);
 
                 if (! $usable) {
                     return ['id' => $display->id, 'events' => null, 'error' => null];

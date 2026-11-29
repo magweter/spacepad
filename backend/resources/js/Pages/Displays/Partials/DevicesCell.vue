@@ -1,7 +1,7 @@
 <script setup>
 // The Devices column of a display row: whether its tablets are online (a display is online when
 // any of them is), how many there are with an info icon that lists them (name, online or offline,
-// last seen), and when it last synced or was last seen. The room's own state is in the Room column.
+// last seen, app version), and when it last synced or was last seen. The room's own state is in the Room column.
 // The list is placed on the page body, so the table's scroll container does not cut it off.
 import { computed, ref } from 'vue';
 import Icon from '../../../Components/Icon.vue';
@@ -42,6 +42,7 @@ const hide = () => { position.value = null; };
                     <span class="flex min-w-0 flex-col">
                         <span class="truncate font-semibold">{{ d.name || 'Tablet' }}</span>
                         <span class="text-on-navy-muted">{{ d.online ? 'Online' : 'Offline' }}{{ d.lastSeen ? `, seen ${d.lastSeen}` : '' }}</span>
+                        <span v-if="d.appVersion" class="text-on-navy-muted">App {{ d.appVersion }}{{ d.updateAvailable ? ', update available' : '' }}</span>
                     </span>
                 </span>
             </span>

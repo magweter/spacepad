@@ -72,8 +72,8 @@ class DeviceController extends ApiController
         }
 
         $device->update(['display_id' => $display->id]);
-        // A display waiting for Pro stays waiting: pairing a tablet is not an upgrade.
-        if (! $display->requiresPro()) {
+        // A display the free plan paused stays paused: pairing a tablet is not an upgrade.
+        if (! $display->isPausedForPlan()) {
             $display->update(['status' => DisplayStatus::ACTIVE]);
         }
 

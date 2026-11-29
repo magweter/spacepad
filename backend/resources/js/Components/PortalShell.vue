@@ -9,6 +9,7 @@ import UpgradeModal from './Upgrade/UpgradeModal.vue';
 import HelpPanel from './Help/HelpPanel.vue';
 import ToastHost from './Toasts/ToastHost.vue';
 import AlertPopup from './AlertPopup.vue';
+import PlanPause from './PlanPause.vue';
 import HelpIcon from './Help/HelpIcon.vue';
 import { openHelp } from './Help/helpPanel.js';
 
@@ -121,6 +122,7 @@ function switchTo(workspace) {
         </aside>
 
         <main class="flex min-w-0 flex-[999_1_560px] flex-col bg-ground md:my-4 md:mr-4 md:rounded-2xl md:border md:border-line">
+            <PlanPause />
             <!-- The title with its subtitle right under it; the page's actions on the right, level with both. -->
             <header v-if="title" class="flex flex-wrap items-center gap-x-6 gap-y-3 px-6 pt-7 md:px-10 md:pt-9">
                 <div class="flex min-w-0 flex-col gap-1">

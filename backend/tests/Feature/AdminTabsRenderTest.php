@@ -19,6 +19,7 @@ test('every top-level admin screen carries the same tiles and tab bar', function
         route('admin.workspaces.index') => ['Admin/Workspaces'],
         route('admin.merge.index') => ['Admin/Merge'],
         route('admin.roadmap.index') => ['Admin/Roadmap'],
+        route('admin.tablets.index') => ['Admin/Tablets'],
     ] as $url => [$component]) {
         $this->actingAs($this->admin)->get($url)->assertOk()
             ->assertInertia(fn (Assert $page) => $page->component($component)

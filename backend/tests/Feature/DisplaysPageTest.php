@@ -124,7 +124,7 @@ test('a deep link opens the display panel', function () {
 test('the free plan cannot add a second display, bulk assign or see profiles', function () {
     $user = User::factory()->active()->create();
     displaysPageDisplay($user, ['status' => DisplayStatus::ACTIVE]);
-    displaysPageDisplay($user, ['status' => DisplayStatus::REQUIRES_PRO]);
+    displaysPageDisplay($user, ['status' => DisplayStatus::DEACTIVATED, 'paused_for_plan' => true]);
 
     $this->actingAs($user)->get(route('displays.index'))
         ->assertInertia(fn (Assert $page) => $page
@@ -132,7 +132,7 @@ test('the free plan cannot add a second display, bulk assign or see profiles', f
             ->where('mustUpgrade', true)
             ->where('canBulkAssign', false)
             ->where('profiles', [])
-            ->where('displays', fn ($displays) => collect($displays)->pluck('status')->contains('requires_pro')));
+            ->where('displays', fn ($displays) => collect($displays)->pluck('pausedForPlan')->contains(true)));
 });
 
 test('a Pro workspace with several displays can bulk assign and sees its profiles and deviations', function () {

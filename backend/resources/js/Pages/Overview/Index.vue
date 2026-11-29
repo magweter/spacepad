@@ -72,8 +72,8 @@ const summary = computed(() => {
         return `${items} use a quick look below. Everything else is humming along.`;
     }
     if (!f.live) return 'All quiet for now. Your rooms light up here as soon as their tablets come online.';
-    const bookings = f.bookings ? `${plural(f.bookings, 'booking is', 'bookings are')} lined up today` : 'the day is still wide open';
-    return `Everything is looking good. ${f.free} of ${plural(f.live, 'room is', 'rooms are')} free right now, and ${bookings}.`;
+    const bookings = f.bookings ? `, and ${plural(f.bookings, 'booking is', 'bookings are')} lined up today` : '';
+    return `Everything is looking good. ${f.free} of ${plural(f.live, 'room is', 'rooms are')} free right now${bookings}.`;
 });
 const code = computed(() => props.connectCode?.match(/.{1,3}/g)?.join(' '));
 

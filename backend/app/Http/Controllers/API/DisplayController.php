@@ -75,7 +75,7 @@ class DisplayController extends ApiController
 
         $permission = $this->displayService->validateDisplayPermission($displayId, $device->id);
         if (! $permission->permitted) {
-            return $this->error(message: $permission->message, code: $permission->code);
+            return $this->permissionError($permission);
         }
 
         if ($request->query('date')) {
@@ -116,7 +116,7 @@ class DisplayController extends ApiController
                 'ip' => request()->ip(),
             ]);
 
-            return $this->error(message: $permission->message, code: $permission->code);
+            return $this->permissionError($permission);
         }
 
         $startTime = microtime(true);
@@ -182,7 +182,7 @@ class DisplayController extends ApiController
 
         $permission = $this->displayService->validateDisplayPermission($displayId, $device->id, ['pro' => true, 'booking' => true]);
         if (! $permission->permitted) {
-            return $this->error(message: $permission->message, code: $permission->code);
+            return $this->permissionError($permission);
         }
 
         try {
@@ -253,7 +253,7 @@ class DisplayController extends ApiController
 
         $permission = $this->displayService->validateDisplayPermission($displayId, $device->id, ['pro' => true]);
         if (! $permission->permitted) {
-            return $this->error(message: $permission->message, code: $permission->code);
+            return $this->permissionError($permission);
         }
 
         try {
@@ -302,7 +302,7 @@ class DisplayController extends ApiController
 
         $permission = $this->displayService->validateDisplayPermission($displayId, $device->id, ['pro' => true]);
         if (! $permission->permitted) {
-            return $this->error(message: $permission->message, code: $permission->code);
+            return $this->permissionError($permission);
         }
 
         try {
@@ -351,7 +351,7 @@ class DisplayController extends ApiController
 
         $permission = $this->displayService->validateDisplayPermission($displayId, $device->id, ['pro' => true]);
         if (! $permission->permitted) {
-            return $this->error(message: $permission->message, code: $permission->code);
+            return $this->permissionError($permission);
         }
 
         $request->validate(['new_end' => 'required|date']);

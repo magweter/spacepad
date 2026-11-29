@@ -64,11 +64,13 @@ test('only what blocks the product shows as a notice', function () {
 
     $this->actingAs($user)->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page->where('notices', []));
 
-    overviewDisplay($user, ['status' => DisplayStatus::REQUIRES_PRO]);
+    overviewDisplay($user, ['status' => DisplayStatus::DEACTIVATED, 'paused_for_plan' => true]);
     OutlookAccount::where('user_id', $user->id)->update(['permission_type' => PermissionType::WRITE, 'booking_method' => null]);
 
     $this->actingAs($user)->get(route('dashboard'))
-        ->assertInertia(fn (Assert $page) => $page->where('notices', fn ($notices) => collect($notices)->pluck('tag')->contains('Paused')));
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('notices', fn ($notices) => collect($notices)->pluck('tag')->contains('Paused'))
+            ->where('planPause.count', 1));
 });
 
 test('links to a tab of the old dashboard open that page', function () {

@@ -8,8 +8,6 @@ enum DisplayStatus: string
     case ACTIVE = 'active';
     case DEACTIVATED = 'deactivated';
     case ERROR = 'error';
-    // Waiting for Pro: the free plan has one active display per workspace.
-    case REQUIRES_PRO = 'requires_pro';
 
     public function label(): string
     {
@@ -18,7 +16,6 @@ enum DisplayStatus: string
             self::ACTIVE => 'Active',
             self::DEACTIVATED => 'Deactivated',
             self::ERROR => 'Error',
-            self::REQUIRES_PRO => 'Requires Pro',
         };
     }
 
@@ -29,7 +26,6 @@ enum DisplayStatus: string
             self::ACTIVE => 'green',
             self::DEACTIVATED => 'gray',
             self::ERROR => 'red',
-            self::REQUIRES_PRO => 'amber',
         };
     }
 }

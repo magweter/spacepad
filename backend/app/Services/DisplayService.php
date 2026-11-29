@@ -56,14 +56,10 @@ class DisplayService
             return new PermissionResult(false, 'Display not found', 404);
         }
 
+        // Paused by hand or by the free plan. A 400, never a 401: the tablet signs out on a 401
+        // and would lose its pairing, while a paused display comes back once it is resumed.
         if ($display->isDeactivated()) {
-            return new PermissionResult(false, 'Display is deactivated', 400);
-        }
-
-        // A 400 like the one above, never a 401: the tablet signs out on a 401 and would lose
-        // its pairing, while this display comes back by itself once the workspace has Pro.
-        if ($display->requiresPro()) {
-            return new PermissionResult(false, 'This display needs Pro. Upgrade to activate it.', 400);
+            return new PermissionResult(false, 'This display is paused.', 400, PermissionResult::DISPLAY_PAUSED, $display->display_name ?: $display->name);
         }
 
         // Pro feature check: check if any workspace owner has Pro

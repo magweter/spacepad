@@ -4,8 +4,10 @@ use App\Enums\DisplayStatus;
 use App\Models\Display;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Services\FreePlanDisplayLimit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Inertia\Testing\AssertableInertia;
 use LemonSqueezy\Laravel\Events\SubscriptionCreated;
 use LemonSqueezy\Laravel\Events\SubscriptionExpired;
 use LemonSqueezy\Laravel\Subscription;
@@ -61,12 +63,12 @@ test('a subscription that expires leaves one active display', function () {
     event(new SubscriptionExpired($workspace, $subscription, []));
 
     expect($first->fresh()->status)->toBe(DisplayStatus::ACTIVE)
-        ->and($second->fresh()->status)->toBe(DisplayStatus::REQUIRES_PRO);
+        ->and($second->fresh()->isPausedForPlan())->toBeTrue();
 });
 
 test('a new subscription brings waiting displays back', function () {
     [$workspace, , , $second] = workspaceWithTwoLiveDisplays();
-    $second->update(['status' => DisplayStatus::REQUIRES_PRO]);
+    $second->update(['status' => DisplayStatus::DEACTIVATED, 'paused_for_plan' => true]);
     $subscription = subscriptionFor($workspace, ['status' => 'active']);
 
     event(new SubscriptionCreated($workspace, $subscription, []));
@@ -89,7 +91,7 @@ test('the scheduled catch-up handles a subscription that ran out without a webho
 
     $this->artisan('app:free-plan-displays', ['--sync' => true])->assertSuccessful();
 
-    expect($second->fresh()->status)->toBe(DisplayStatus::REQUIRES_PRO);
+    expect($second->fresh()->isPausedForPlan())->toBeTrue();
 });
 
 test('the scheduled catch-up leaves workspaces that were already free alone', function () {
@@ -102,7 +104,7 @@ test('the scheduled catch-up leaves workspaces that were already free alone', fu
 
 test('the scheduled catch-up brings displays back for a workspace that has Pro', function () {
     [$workspace, , , $second] = workspaceWithTwoLiveDisplays();
-    $second->update(['status' => DisplayStatus::REQUIRES_PRO]);
+    $second->update(['status' => DisplayStatus::DEACTIVATED, 'paused_for_plan' => true]);
     subscriptionFor($workspace, ['status' => 'active']);
 
     $this->artisan('app:free-plan-displays', ['--sync' => true])->assertSuccessful();
@@ -126,7 +128,7 @@ test('applying to one workspace only changes that workspace', function () {
 
     $this->artisan('app:free-plan-displays', ['--workspace' => $workspace->id])->assertSuccessful();
 
-    expect($second->fresh()->status)->toBe(DisplayStatus::REQUIRES_PRO)
+    expect($second->fresh()->isPausedForPlan())->toBeTrue()
         ->and($otherSecond->fresh()->status)->toBe(DisplayStatus::ACTIVE);
 });
 
@@ -148,5 +150,67 @@ test('combining two free workspaces leaves one active display', function () {
 
     expect($targetDisplay->fresh()->status)->toBe(DisplayStatus::ACTIVE)
         ->and($moved->fresh()->workspace_id)->toBe($target->id)
-        ->and($moved->fresh()->status)->toBe(DisplayStatus::REQUIRES_PRO);
+        ->and($moved->fresh()->isPausedForPlan())->toBeTrue();
+});
+
+test('a trial that ends without a webhook pauses the extra displays on the catch-up', function () {
+    [$workspace, , $first, $second] = workspaceWithTwoLiveDisplays();
+    subscriptionFor($workspace, ['status' => 'cancelled', 'trial_ends_at' => now()->subHours(2), 'ends_at' => now()->subHours(2)]);
+
+    $this->artisan('app:free-plan-displays', ['--sync' => true])->assertSuccessful();
+
+    expect($first->fresh()->status)->toBe(DisplayStatus::ACTIVE)
+        ->and($second->fresh()->status)->toBe(DisplayStatus::DEACTIVATED)
+        ->and($second->fresh()->paused_for_plan)->toBeTrue();
+});
+
+test('pausing for the free plan can run again and again without changing more', function () {
+    [$workspace, , $first, $second] = workspaceWithTwoLiveDisplays();
+    $limit = app(FreePlanDisplayLimit::class);
+
+    expect($limit->apply($workspace))->toBe(1)
+        ->and($limit->apply($workspace))->toBe(0)
+        ->and($first->fresh()->status)->toBe(DisplayStatus::ACTIVE)
+        ->and($second->fresh()->isPausedForPlan())->toBeTrue();
+});
+
+test('Pro brings back what the free plan paused, not what someone paused by hand', function () {
+    [$workspace, $owner, $first, $second] = workspaceWithTwoLiveDisplays();
+    $byHand = Display::factory()->create(['user_id' => $owner->id, 'workspace_id' => $workspace->id, 'status' => DisplayStatus::DEACTIVATED]);
+    app(FreePlanDisplayLimit::class)->apply($workspace);
+
+    $workspace->update(['is_unlimited' => true]);
+
+    expect($second->fresh()->isPausedForPlan())->toBeFalse()
+        ->and($second->fresh()->status)->not->toBe(DisplayStatus::DEACTIVATED)
+        ->and($byHand->fresh()->status)->toBe(DisplayStatus::DEACTIVATED);
+});
+
+test('pausing or resuming by hand takes the display out of the free plan pause', function () {
+    [$workspace, $owner, $first, $second] = workspaceWithTwoLiveDisplays();
+    app(FreePlanDisplayLimit::class)->apply($workspace);
+    $first->update(['status' => DisplayStatus::DEACTIVATED]);
+
+    $this->actingAs($owner)->from(route('displays.index'))
+        ->patch(route('displays.updateStatus', $second), ['status' => 'active']);
+
+    expect($second->fresh()->status)->toBe(DisplayStatus::ACTIVE)
+        ->and($second->fresh()->paused_for_plan)->toBeFalse();
+});
+
+test('every portal page announces the displays the free plan paused, and why', function () {
+    [$workspace, $owner, , $second] = workspaceWithTwoLiveDisplays();
+    subscriptionFor($workspace, ['status' => 'expired', 'ends_at' => now()->subHour()]);
+    app(FreePlanDisplayLimit::class)->apply($workspace);
+
+    $this->actingAs($owner)->get(route('displays.index'))
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('planPause.count', 1)
+            ->where('planPause.names', [$second->display_name ?: $second->name])
+            ->where('planPause.proEnded', true));
+
+    $workspace->update(['is_unlimited' => true]);
+
+    $this->actingAs($owner)->get(route('displays.index'))
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('planPause', null));
 });

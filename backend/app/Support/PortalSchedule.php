@@ -45,7 +45,7 @@ class PortalSchedule
     public static function actions(Display $display, ?User $viewer = null): array
     {
         $usable = $display->workspace?->hasPro()
-            && ! in_array($display->status, [DisplayStatus::DEACTIVATED, DisplayStatus::REQUIRES_PRO], true)
+            && ! in_array($display->status, [DisplayStatus::DEACTIVATED], true)
             && $display->calendar_id !== null;
 
         // Owners and admins can always book a room from the portal, also ahead; the booking

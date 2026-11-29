@@ -32,8 +32,8 @@ const title = computed(() => (isRegister.value ? 'Create a workspace' : 'Sign in
 const panel = computed(() => (app.value.selfHosted
     ? {
         headline: 'Room displays, inside your own network.',
-        lead: 'Your calendars, your database, your logs. Nothing leaves your network.',
-        line: 'Runs on your own servers. Open source, per display, no user accounts needed.',
+        lead: 'Connect Microsoft 365, Google Workspace or CalDAV, then pair each tablet with a six-digit code.',
+        line: 'Manage your own Spacepad instance, so data never leaves your network.',
     }
     : {
         headline: 'Meeting room displays that just work. On any tablet.',
@@ -55,7 +55,7 @@ const nav = computed(() => (app.value.selfHosted
     ]));
 // What sets Spacepad apart, under the panel and, on a phone where the panel is hidden, in the footer.
 const usps = computed(() => (app.value.selfHosted
-    ? ['Open source', 'Runs in your own network']
+    ? ['Open source', 'Docker install']
     : ['Open source', 'Hosted in the EU']));
 
 async function submit() {

@@ -42,6 +42,7 @@ final class PortalRooms
             'name' => $d->name,
             'online' => $d->last_activity_at?->gt(now()->subMinutes(self::ONLINE_MINUTES)) ?? false,
             'lastSeen' => $d->last_activity_at?->diffForHumans(),
+            ...TabletAppVersion::forDevice($d),
         ];
         $cached = PortalEvents::for($display);
         $grace = $cached !== null && $display->isCheckInEnabled() ? $display->getCheckInGracePeriod() : null;
@@ -50,6 +51,7 @@ final class PortalRooms
             'id' => $display->id,
             'name' => $display->display_name ?: $display->name,
             'status' => $display->status?->value,
+            'pausedForPlan' => $display->isPausedForPlan(),
             'device' => $device ? $deviceRow($device) : null,
             // Every tablet showing this display, for the Devices column.
             'devices' => $own->map($deviceRow)->all(),

@@ -2,7 +2,6 @@
 
 namespace App\Support;
 
-use App\Enums\DisplayStatus;
 use App\Models\Display;
 use App\Services\EventService;
 use Illuminate\Support\Collection;
@@ -36,7 +35,7 @@ class PortalEvents
             return Cache::get($display->getEventsCacheKey()) ?? Cache::get($display->getEventsCacheKey().':fallback');
         }
 
-        if ($display->calendar_id === null || $display->status === DisplayStatus::REQUIRES_PRO) {
+        if ($display->calendar_id === null || $display->isPausedForPlan()) {
             return null;
         }
 

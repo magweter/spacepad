@@ -16,9 +16,15 @@ beforeEach(function () {
 });
 
 /**
- * The free plan has one active display per workspace. Displays beyond that one wait for
- * Pro, and come back on their own once the workspace has it.
+ * The free plan has one active display per workspace. Displays beyond that one are paused,
+ * and come back on their own once the workspace has Pro.
  */
+function planPaused(Display $display): Display
+{
+    $display->update(['status' => DisplayStatus::DEACTIVATED, 'paused_for_plan' => true]);
+
+    return $display;
+}
 
 /**
  * @return array{0: Workspace, 1: User}
@@ -56,8 +62,8 @@ test('the oldest live display stays, the others need Pro', function () {
     expect(freePlanLimit()->apply($workspace))->toBe(2);
 
     expect($oldest->fresh()->status)->toBe(DisplayStatus::ACTIVE)
-        ->and($newer->fresh()->status)->toBe(DisplayStatus::REQUIRES_PRO)
-        ->and($ready->fresh()->status)->toBe(DisplayStatus::REQUIRES_PRO);
+        ->and($newer->fresh()->isPausedForPlan())->toBeTrue()
+        ->and($ready->fresh()->isPausedForPlan())->toBeTrue();
 });
 
 test('a display someone switched off does not count as the active one', function () {
@@ -70,7 +76,7 @@ test('a display someone switched off does not count as the active one', function
 
     expect($off->fresh()->status)->toBe(DisplayStatus::DEACTIVATED)
         ->and($live->fresh()->status)->toBe(DisplayStatus::ACTIVE)
-        ->and($extra->fresh()->status)->toBe(DisplayStatus::REQUIRES_PRO);
+        ->and($extra->fresh()->isPausedForPlan())->toBeTrue();
 });
 
 test('a Pro workspace keeps every display', function () {
@@ -95,9 +101,9 @@ test('a self-hosted instance keeps every display', function () {
 
 test('upgrading brings every display back', function () {
     [$workspace, $owner] = freeWorkspace();
-    $paired = displayIn($workspace, $owner, DisplayStatus::REQUIRES_PRO, '2026-02-01');
+    $paired = planPaused(displayIn($workspace, $owner, DisplayStatus::DEACTIVATED, '2026-02-01'));
     Device::factory()->create(['user_id' => $owner->id, 'workspace_id' => $workspace->id, 'display_id' => $paired->id]);
-    $unpaired = displayIn($workspace, $owner, DisplayStatus::REQUIRES_PRO, '2026-03-01');
+    $unpaired = planPaused(displayIn($workspace, $owner, DisplayStatus::DEACTIVATED, '2026-03-01'));
 
     expect(freePlanLimit()->release($workspace))->toBe(0);
 
@@ -110,7 +116,7 @@ test('upgrading brings every display back', function () {
 test('another display can be made the active one', function () {
     [$workspace, $owner] = freeWorkspace();
     $current = displayIn($workspace, $owner, DisplayStatus::ACTIVE, '2026-01-01');
-    $waiting = displayIn($workspace, $owner, DisplayStatus::REQUIRES_PRO, '2026-02-01');
+    $waiting = planPaused(displayIn($workspace, $owner, DisplayStatus::DEACTIVATED, '2026-02-01'));
 
     $this->actingAs($owner)
         ->post(route('displays.makeActive', $waiting))
@@ -118,13 +124,13 @@ test('another display can be made the active one', function () {
         ->assertSessionHas('success');
 
     expect($waiting->fresh()->status)->toBe(DisplayStatus::READY)
-        ->and($current->fresh()->status)->toBe(DisplayStatus::REQUIRES_PRO);
+        ->and($current->fresh()->isPausedForPlan())->toBeTrue();
 });
 
 test('someone outside the workspace cannot pick the active display', function () {
     [$workspace, $owner] = freeWorkspace();
     displayIn($workspace, $owner, DisplayStatus::ACTIVE, '2026-01-01');
-    $waiting = displayIn($workspace, $owner, DisplayStatus::REQUIRES_PRO, '2026-02-01');
+    $waiting = planPaused(displayIn($workspace, $owner, DisplayStatus::DEACTIVATED, '2026-02-01'));
 
     $outsider = User::factory()->active()->create();
 
@@ -132,28 +138,29 @@ test('someone outside the workspace cannot pick the active display', function ()
         ->post(route('displays.makeActive', $waiting))
         ->assertForbidden();
 
-    expect($waiting->fresh()->status)->toBe(DisplayStatus::REQUIRES_PRO);
+    expect($waiting->fresh()->isPausedForPlan())->toBeTrue();
 });
 
-test('the tablet gets a 400 for a display that needs Pro, so it stays paired', function () {
+test('the tablet gets a 400 with the paused code for a display the free plan paused, so it stays paired', function () {
     [$workspace, $owner] = freeWorkspace();
-    $display = displayIn($workspace, $owner, DisplayStatus::REQUIRES_PRO, '2026-01-01');
+    $display = planPaused(displayIn($workspace, $owner, DisplayStatus::DEACTIVATED, '2026-01-01'));
     $device = Device::factory()->create(['user_id' => $owner->id, 'workspace_id' => $workspace->id, 'display_id' => $display->id]);
 
     $this->actingAs($device)
         ->getJson("/api/displays/{$display->id}/data")
-        ->assertStatus(400);
+        ->assertStatus(400)
+        ->assertJson(['error_code' => 'display_paused']);
 });
 
-test('pairing a tablet does not wake a display that needs Pro', function () {
+test('pairing a tablet does not wake a display the free plan paused', function () {
     [$workspace, $owner] = freeWorkspace();
-    $display = displayIn($workspace, $owner, DisplayStatus::REQUIRES_PRO, '2026-01-01');
+    $display = planPaused(displayIn($workspace, $owner, DisplayStatus::DEACTIVATED, '2026-01-01'));
     $device = Device::factory()->create(['user_id' => $owner->id, 'workspace_id' => $workspace->id]);
 
     $this->actingAs($device)
         ->putJson('/api/devices/display', ['display_id' => $display->id]);
 
-    expect($display->fresh()->status)->toBe(DisplayStatus::REQUIRES_PRO);
+    expect($display->fresh()->isPausedForPlan())->toBeTrue();
 });
 
 test('resuming a switched-off display is refused while another one is live', function () {
@@ -169,10 +176,10 @@ test('resuming a switched-off display is refused while another one is live', fun
     expect($off->fresh()->status)->toBe(DisplayStatus::DEACTIVATED);
 });
 
-test('the displays page marks a display that needs Pro and offers to make it active', function () {
+test('the displays page marks a display the free plan paused and offers to make it active', function () {
     [$workspace, $owner] = freeWorkspace();
     displayIn($workspace, $owner, DisplayStatus::ACTIVE, '2026-01-01');
-    $waiting = displayIn($workspace, $owner, DisplayStatus::REQUIRES_PRO, '2026-02-01');
+    $waiting = planPaused(displayIn($workspace, $owner, DisplayStatus::DEACTIVATED, '2026-02-01'));
 
     $this->actingAs($owner)
         ->get(route('displays.index'))
@@ -180,7 +187,7 @@ test('the displays page marks a display that needs Pro and offers to make it act
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->component('Displays/Index')
             ->where('displays', fn ($displays) => collect($displays)->contains(fn ($d) => $d['id'] === $waiting->id
-                && $d['status'] === 'requires_pro'
-                && $d['statusLabel'] === 'Requires Pro'
+                && $d['status'] === 'deactivated'
+                && $d['pausedForPlan'] === true
                 && $d['urls']['makeActive'] === route('displays.makeActive', $waiting))));
 });

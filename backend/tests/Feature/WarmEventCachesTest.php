@@ -30,7 +30,7 @@ test('only displays in use are warmed: a recent tablet or a board', function () 
     $unused = warmDisplay($user);
     $paused = warmDisplay($user);
     Device::factory()->create(['user_id' => $user->id, 'workspace_id' => $user->primaryWorkspace()->id, 'display_id' => $paused->id, 'last_activity_at' => now()]);
-    $paused->update(['status' => DisplayStatus::REQUIRES_PRO]);
+    $paused->update(['status' => DisplayStatus::DEACTIVATED, 'paused_for_plan' => true]);
 
     $warmed = [];
     $this->mock(EventService::class)->shouldReceive('warmCache')->andReturnUsing(function (Display $d) use (&$warmed) {

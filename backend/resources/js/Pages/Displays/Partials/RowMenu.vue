@@ -70,7 +70,7 @@ const item = 'flex w-full items-center gap-2 px-3 py-2 text-left text-[13px] hov
                     <button type="button" role="menuitem" :class="item" @click="customize">Customize</button>
                     <span class="my-1 h-px bg-line-soft" aria-hidden="true"></span>
                 </template>
-                <button v-if="display.status === 'requires_pro'" type="button" role="menuitem" :class="item" @click="pick('makeActive')">Make active</button>
+                <button v-if="display.pausedForPlan" type="button" role="menuitem" :class="item" @click="pick('makeActive')">Make active</button>
                 <button v-else type="button" role="menuitem" :class="item" @click="pick('toggle')">{{ display.status === 'active' ? 'Pause' : 'Resume' }}</button>
                 <button v-if="hasPro && !noDiagnose" type="button" role="menuitem" :class="item" @click="pick('diagnose')">Troubleshoot sync</button>
                 <button type="button" role="menuitem" :class="[item, 'text-reserved-text']" @click="pick('remove')">Delete</button>
