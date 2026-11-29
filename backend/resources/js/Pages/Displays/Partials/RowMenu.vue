@@ -1,13 +1,23 @@
 <script setup>
 // The "more" menu at the end of a display row: the actions that are not inline (Details, Edit and
-// Customize are, see DisplayActions). The menu is
+// Customize are on the Displays page, see DisplayActions). On the overview, which keeps its rows
+// quiet, `withEdit` puts Edit and Customize in this menu too. The menu is
 // placed on the page body, so the table's scroll container does not cut it off; it opens upward
 // when there is no room below.
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { router } from '@inertiajs/vue3';
+import { openUpgrade } from '../../../Components/Upgrade/upgrade';
 
 // noDiagnose: on the overview, where the troubleshooter is not available.
-defineProps({ display: { type: Object, required: true }, hasPro: Boolean, noDiagnose: Boolean });
-const emit = defineEmits(['toggle', 'makeActive', 'diagnose', 'remove']);
+const props = defineProps({ display: { type: Object, required: true }, hasPro: Boolean, noDiagnose: Boolean, withEdit: Boolean });
+const emit = defineEmits(['toggle', 'makeActive', 'diagnose', 'remove', 'edit']);
+
+// Customize is the Pro configure page; on a free workspace it explains Pro instead.
+function customize() {
+    close();
+    if (props.hasPro) router.visit(`${props.display.urls.configure}#display`);
+    else openUpgrade('configure');
+}
 
 const open = ref(false);
 const button = ref(null);
@@ -55,6 +65,11 @@ const item = 'flex w-full items-center gap-2 px-3 py-2 text-left text-[13px] hov
         <Teleport to="body">
             <span v-if="open" ref="menu" role="menu" :style="position"
                   class="fixed z-50 flex w-52 flex-col overflow-hidden rounded-[10px] border border-line bg-surface py-1 text-sm text-ink shadow-lg">
+                <template v-if="withEdit">
+                    <button type="button" role="menuitem" :class="item" @click="pick('edit')">Edit</button>
+                    <button type="button" role="menuitem" :class="item" @click="customize">Customize</button>
+                    <span class="my-1 h-px bg-line-soft" aria-hidden="true"></span>
+                </template>
                 <button v-if="display.status === 'requires_pro'" type="button" role="menuitem" :class="item" @click="pick('makeActive')">Make active</button>
                 <button v-else type="button" role="menuitem" :class="item" @click="pick('toggle')">{{ display.status === 'active' ? 'Pause' : 'Resume' }}</button>
                 <button v-if="hasPro && !noDiagnose" type="button" role="menuitem" :class="item" @click="pick('diagnose')">Troubleshoot sync</button>

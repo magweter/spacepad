@@ -113,27 +113,28 @@ onBeforeUnmount(() => { clearInterval(tick); clearInterval(poll); });
                         <ListCard v-if="boards" title="Boards"
                                   description="Boards are overviews for displaying multiple rooms at once. Generally used on big screens, for example at a reception or in a hallway." :all-url="urls.boards" :new-url="urls.boardsCreate" new-label="New board"
                                   :total="boards.total" :shown="boards.items.length" empty="No boards yet. A board shows many rooms at once, on a TV or in the browser.">
-                            <div v-for="b in boards.items" :key="b.id" class="flex items-center gap-3.5 px-5 py-3">
-                                <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+                            <!-- The row opens the board's editor; the icon opens the board itself in a new tab. -->
+                            <div v-for="b in boards.items" :key="b.id" class="relative flex items-center gap-3.5 px-5 py-3 hover:bg-surface-raised">
+                                <a :href="b.editUrl" class="flex min-w-0 flex-1 flex-col gap-0.5 after:absolute after:inset-0">
                                     <span class="truncate text-sm font-semibold text-navy">{{ b.name }}</span>
                                     <span class="text-xs text-muted">{{ b.meta }}</span>
-                                </span>
+                                </a>
                                 <Chip :tone="b.public ? 'available' : 'neutral'">{{ b.public ? 'Public link' : 'Private' }}</Chip>
-                                <!-- Same 6px between buttons as the actions of the displays table. -->
-                                <span class="flex items-center gap-1.5">
-                                    <a :href="b.showUrl" target="_blank" rel="noopener" class="sp-btn sp-btn-secondary sp-btn-sm"><Icon name="external" :size="14" />Open</a>
-                                    <a :href="b.editUrl" class="sp-btn sp-btn-info sp-btn-sm"><Icon name="pencil" :size="14" />Edit</a>
-                                </span>
+                                <a :href="b.showUrl" target="_blank" rel="noopener" :aria-label="`Open ${b.name} in a new tab`" title="Open the board"
+                                   class="relative z-10 inline-flex h-[30px] w-[30px] items-center justify-center rounded-md text-muted hover:bg-line-soft hover:text-ink"><Icon name="external" :size="15" /></a>
                             </div>
                         </ListCard>
                         <ListCard v-if="profiles" title="Profiles"
                                   description="Profiles are sets of settings to make managing many displays at once easy. Change a profile once and every display that uses it follows." :all-url="urls.profiles" :new-url="urls.profilesCreate" new-label="New profile"
                                   :total="profiles.total" :shown="profiles.items.length" empty="No profiles yet. A profile sets up many displays at once.">
-                            <div v-for="p in profiles.items" :key="p.id" class="flex items-center gap-3.5 px-5 py-3">
-                                <span class="min-w-0 flex-1 truncate text-sm font-semibold text-navy">{{ p.name }}</span>
-                                <span class="text-xs whitespace-nowrap text-muted">{{ p.displays ? `${p.displays} ${p.displays === 1 ? 'display' : 'displays'}` : 'Not used yet' }}</span>
-                                <Link :href="p.editUrl" class="sp-btn sp-btn-info sp-btn-sm"><Icon name="pencil" :size="14" />Edit</Link>
-                            </div>
+                            <!-- The row opens the profile's editor. -->
+                            <Link v-for="p in profiles.items" :key="p.id" :href="p.editUrl" class="flex items-center gap-3.5 px-5 py-3 hover:bg-surface-raised">
+                                <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+                                    <span class="truncate text-sm font-semibold text-navy">{{ p.name }}</span>
+                                    <span class="truncate text-xs text-muted">{{ p.meta }}</span>
+                                </span>
+                                <Chip :tone="p.displays ? 'available' : 'neutral'">{{ p.displays ? `${p.displays} ${p.displays === 1 ? 'display' : 'displays'}` : 'Not used yet' }}</Chip>
+                            </Link>
                         </ListCard>
                     </div>
                 </div>

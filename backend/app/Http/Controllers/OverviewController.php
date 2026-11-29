@@ -10,10 +10,12 @@ use App\Enums\PermissionType;
 use App\Models\CalDAVAccount;
 use App\Models\Device;
 use App\Models\Display;
+use App\Models\DisplayProfile;
 use App\Models\GoogleAccount;
 use App\Models\OutlookAccount;
 use App\Models\Workspace;
 use App\Services\FunnelTracking;
+use App\Support\DisplaySettingsForm;
 use App\Support\PortalEvents;
 use App\Support\PortalRooms;
 use App\Support\PortalShell;
@@ -149,7 +151,7 @@ class OverviewController extends Controller
      */
     private function profiles(Workspace $workspace): array
     {
-        $profiles = $workspace->displayProfiles()->withCount('displays')->orderBy('name')->get();
+        $profiles = $workspace->displayProfiles()->with('settings')->withCount('displays')->orderBy('name')->get();
 
         return [
             'total' => $profiles->count(),
@@ -157,9 +159,31 @@ class OverviewController extends Controller
                 'id' => $profile->id,
                 'name' => $profile->name,
                 'displays' => $profile->displays_count,
+                'meta' => $this->profileMeta($profile),
                 'editUrl' => route('profiles.edit', $profile),
             ])->values()->all(),
         ];
+    }
+
+    /**
+     * One line on what a profile does and when it last changed: "Booking and check-in, changed
+     * 2 days ago". Read from the profile's own values, so it matches its edit page.
+     */
+    private function profileMeta(DisplayProfile $profile): string
+    {
+        $values = DisplaySettingsForm::profileValues($profile);
+        $features = array_keys(array_filter([
+            'Booking' => $values['booking_enabled'] ?? false,
+            'check-in' => $values['check_in_enabled'] ?? false,
+        ]));
+        $does = match (count($features)) {
+            2 => 'Booking and check-in',
+            1 => ucfirst($features[0]),
+            default => 'Display only',
+        };
+        $changed = $profile->updated_at ? ', changed '.$profile->updated_at->diffForHumans() : '';
+
+        return $does.$changed;
     }
 
     /**

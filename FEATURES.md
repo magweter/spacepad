@@ -330,10 +330,15 @@ a separate account with its own invisible set of displays.
   live, display settings, invite a teammate, create a board), the
   pairing code and the setup checklist. The calendars figure is a health check: all connected and
   reachable, or what needs fixing. Read from the cached events, so it never calls a calendar provider
-- **Sorting displays** — the Displays page and the Displays card on the overview each have a Sort
+- **The overview stays quiet** — its Displays card shows the displays that need a look first (no sort
+  menu); a click on a row opens the details window, and Edit, Customize, Pause and Delete sit in the
+  row's menu. The Profile column only shows when a display uses a profile. Boards and Profiles rows
+  open their editor on a click (a board keeps an icon to open it), and each card links to its full
+  page at the bottom ("Show all 9 displays") once it holds more than it shows
+- **Sorting displays** — the Displays page has a Sort
   menu: name A to Z (default), name Z to A, needs attention first (sync failed, calendar not loaded,
-  tablet offline, no data yet, paused, then rooms that work), free first, in use first. Each list
-  remembers its own choice in the browser
+  tablet offline, no data yet, paused, then rooms that work), free first, in use first. It
+  remembers the choice in the browser
 - **Room and Devices are separate columns.** Room is what the calendar says about the room (Free,
   In use, Waiting for check-in, Not loaded, Sync failed, No data yet, Paused, Waiting for Pro); Devices
   is whether its tablets are online (Online, Offline with last seen, No tablet). A room with an
