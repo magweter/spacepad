@@ -21,9 +21,9 @@ const changed = (p) => [p.updated && `Changed ${p.updated}`, p.createdBy && `by 
 <template>
     <Head title="Profiles" />
 
-    <PortalShell :shell="shell" title="Profiles" subtitle="Configure many displays at once. A display follows its profile in every section it does not hold its own values for.">
+    <PortalShell :shell="shell" title="Profiles" subtitle="Set up many displays at once. Displays that use a profile take over its settings, unless you change a setting on the display itself.">
         <template #actions>
-            <Button v-if="hasPro" :href="urls.create"><template #icon><Icon name="plus" :size="16" :stroke="2.5" /></template>New profile</Button>
+            <Button v-if="hasPro && profiles.length" :href="urls.create"><template #icon><Icon name="plus" :size="16" :stroke="2.5" /></template>New profile</Button>
         </template>
 
         <div class="flex flex-col gap-6 px-6 pt-6 pb-10 md:px-10">
@@ -43,15 +43,13 @@ const changed = (p) => [p.updated && `Changed ${p.updated}`, p.createdBy && `by 
                 <div><Button variant="accent" @click="openUpgrade('profiles')">See what Pro adds</Button></div>
             </div>
 
-            <!-- The same empty card as on the Boards page. -->
-            <div v-else-if="!profiles.length" class="sp-card">
-                <EmptyState title="No profiles yet">
-                    Create a profile to manage the settings of many displays at once, then assign it to displays on the Displays page.
-                    <template #actions>
-                        <Button :href="urls.create"><template #icon><Icon name="plus" :size="16" :stroke="2.5" /></template>Create a profile</Button>
-                    </template>
-                </EmptyState>
-            </div>
+            <!-- The same empty state as on the Displays and Boards pages: one sentence, one action. -->
+            <EmptyState v-else-if="!profiles.length" title="No profiles yet">
+                A profile holds the settings of many displays: change it once and every display that uses it follows.
+                <template #actions>
+                    <Button :href="urls.create"><template #icon><Icon name="plus" :size="16" :stroke="2.5" /></template>Create your first profile</Button>
+                </template>
+            </EmptyState>
 
             <section v-else aria-label="Your profiles" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 <component :is="p.canUpdate ? Link : 'article'" v-for="p in profiles" :key="p.id" :href="p.canUpdate ? p.editUrl : undefined"

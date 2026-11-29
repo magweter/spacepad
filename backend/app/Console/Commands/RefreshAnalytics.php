@@ -383,8 +383,8 @@ class RefreshAnalytics extends Command
 
             if ($withMrr && $instance->license_key) {
                 // What the instance reports over the wire instead of holding workspaces here.
-                // Only a metered licence is actually priced on it: the flat self-hosted plans
-                // are billed per licence, so their MRR comes off Lemon Squeezy's own
+                // Only a metered license is actually priced on it: the flat self-hosted plans
+                // are billed per license, so their MRR comes off Lemon Squeezy's own
                 // quantity. See fetchSubscriptionFromApi().
                 $billableUsage = max(1, Workspace::calculateUsage(
                     (int) $instance->displays_count,
@@ -398,7 +398,7 @@ class RefreshAnalytics extends Command
                     $lemonSqueezyId = $instanceMrr['subscription_id'];
                     $mrrCurrent = $subscriptionStatus === 'active' ? $instanceMrr['mrr'] : 0;
                     // The invoiced figure for expected too, unlike a workspace: a self-hosted
-                    // licence is priced per instance, so more displays behind it do not make a
+                    // license is priced per instance, so more displays behind it do not make a
                     // higher invoice to fall short of.
                     $mrrExpected = in_array($subscriptionStatus, ['active', 'on_trial']) ? $instanceMrr['mrr'] : 0;
                 }
@@ -455,10 +455,10 @@ class RefreshAnalytics extends Command
         }
 
         try {
-            // Step 1: the order this licence was sold with. /license-keys cannot be searched
+            // Step 1: the order this license was sold with. /license-keys cannot be searched
             // by the key itself (it answers "Filter parameter key is not allowed"), so the
             // validate endpoint is what turns a key into something to look up. It reports an
-            // expired key too, which is what keeps an expired licence at zero rather than
+            // expired key too, which is what keeps an expired license at zero rather than
             // simply unknown.
             $licenseData = $this->cachedPost(
                 "lemonsqueezy:license-validate:{$licenseKey}",
@@ -475,7 +475,7 @@ class RefreshAnalytics extends Command
 
             // Step 2: the subscription behind that order. Keyed on the order and not the
             // customer: /subscriptions rejects filter[customer_id] outright, and a customer
-            // who bought both a cloud plan and a self-hosted licence would otherwise have
+            // who bought both a cloud plan and a self-hosted license would otherwise have
             // whichever of the two is newest priced as this instance.
             $subsData = $this->cachedGet(
                 "lemonsqueezy:order-subscriptions:{$orderId}",
@@ -549,7 +549,7 @@ class RefreshAnalytics extends Command
             // A metered price is billed from the usage records we push, and leaves the
             // quantity on the subscription item at zero, so the reported usage is the only
             // number available. Every other price is billed on the quantity Lemon Squeezy
-            // itself holds, and that is what to multiply: a flat self-hosted licence sits at
+            // itself holds, and that is what to multiply: a flat self-hosted license sits at
             // 1 there, and multiplying $10 by that instance's displays would book revenue
             // nobody is ever invoiced for.
             $billedQuantity = $pricing['is_metered']
@@ -588,7 +588,7 @@ class RefreshAnalytics extends Command
     }
 
     /**
-     * A cached POST, for the licence endpoints: form-encoded plain JSON rather than JSON:API.
+     * A cached POST, for the license endpoints: form-encoded plain JSON rather than JSON:API.
      *
      * @param  array<string, mixed>  $payload
      * @param  callable(array<mixed>): bool  $isUsable
@@ -622,8 +622,8 @@ class RefreshAnalytics extends Command
         $request = Http::withToken(config('lemon-squeezy.api_key'))->timeout(15);
 
         // Only the body decides whether an answer is usable, never the status code: the
-        // licence endpoint replies 400 for an expired key while still describing which order
-        // it belongs to, and an expired licence is exactly the case whose MRR must reach
+        // license endpoint replies 400 for an expired key while still describing which order
+        // it belongs to, and an expired license is exactly the case whose MRR must reach
         // zero rather than be carried over from the last run.
         $body = $method === 'post'
             ? $request->accept('application/json')->asForm()->post($url, $params)->json()

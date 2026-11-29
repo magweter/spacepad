@@ -278,7 +278,7 @@ class User extends Authenticatable
 
     public function isOnboarded(): bool
     {
-        // A self-hosted instance runs under its licence: nobody is onboarded before accepting it,
+        // A self-hosted instance runs under its license: nobody is onboarded before accepting it,
         // however they left the wizard.
         if (config('settings.is_self_hosted') && $this->terms_accepted_at === null) {
             return false;
@@ -321,9 +321,15 @@ class User extends Authenticatable
         return $this->hasOne(UserFeatureFlag::class);
     }
 
-    public function hasAdvertisementFeature(): bool
+    /**
+     * Advertisement is switched on per workspace by an admin (Admin, Workspaces). This asks about
+     * the workspace the user is working in; pass a workspace to ask about another one.
+     */
+    public function hasAdvertisementFeature(?Workspace $workspace = null): bool
     {
-        return (bool) $this->featureFlags?->advertisement;
+        $workspace ??= $this->getSelectedWorkspace();
+
+        return (bool) $workspace?->advertisement_enabled;
     }
 
     /**

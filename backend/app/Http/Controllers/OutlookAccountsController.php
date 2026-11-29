@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\OutlookBookingMethod;
 use App\Enums\PermissionType;
+use App\Exceptions\CalendarAccountMismatch;
 use App\Http\Controllers\Concerns\VerifiesOAuthState;
 use App\Models\OutlookAccount;
 use App\Services\FunnelTracking;
@@ -32,7 +33,17 @@ class OutlookAccountsController extends Controller
     {
         $request->validate([
             'permission_type' => ['required', new Enum(PermissionType::class)],
+            'reconnect' => ['nullable', 'string'],
         ]);
+
+        // Signing in again for one account: remember which, so the callback updates that account
+        // (in its own workspace) instead of connecting a new one.
+        session()->forget('outlook_reconnect');
+        if ($request->filled('reconnect')) {
+            $account = OutlookAccount::findOrFail($request->input('reconnect'));
+            $this->authorize('update', $account);
+            session(['outlook_reconnect' => $account->id]);
+        }
 
         // Store permission type in session before redirecting to OAuth
         session(['outlook_permission_type' => $request->permission_type]);
@@ -114,7 +125,7 @@ class OutlookAccountsController extends Controller
         }
 
         if (! $this->stateMatchesSession('outlook_oauth_state')) {
-            session()->forget('outlook_permission_type');
+            session()->forget(['outlook_permission_type', 'outlook_reconnect']);
 
             return redirect()->route('calendars.index')->with('error', 'The Microsoft sign-in could not be verified. Please try connecting again.');
         }
@@ -125,13 +136,22 @@ class OutlookAccountsController extends Controller
         // Clear the session value after retrieving it
         session()->forget('outlook_permission_type');
 
-        $workspace = auth()->user()->getSelectedWorkspace();
+        $reconnect = ($id = session()->pull('outlook_reconnect')) ? OutlookAccount::find($id) : null;
+        if ($reconnect && auth()->user()->cannot('update', $reconnect)) {
+            $reconnect = null;
+        }
+        $workspace = $reconnect?->workspace ?? auth()->user()->getSelectedWorkspace();
 
-        $outlookAccount = $this->outlookService->authenticateOutlookAccount(
-            $authCode,
-            $permissionType,
-            $workspace,
-        );
+        try {
+            $outlookAccount = $this->outlookService->authenticateOutlookAccount(
+                $authCode,
+                $permissionType,
+                $workspace,
+                $reconnect,
+            );
+        } catch (CalendarAccountMismatch $e) {
+            return redirect()->route('calendars.index')->with('error', $e->getMessage());
+        }
 
         FunnelTracking::calendarConnected($workspace, $outlookAccount->wasRecentlyCreated);
 

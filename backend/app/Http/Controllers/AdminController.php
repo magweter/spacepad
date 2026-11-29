@@ -140,7 +140,7 @@ class AdminController extends Controller
             'ends_at' => $analyticsRow->subscription_ends_at,
         ] : null;
 
-        // Recent licence-count / MRR changes for the workspace they are billed under (empty
+        // Recent license-count / MRR changes for the workspace they are billed under (empty
         // if the table isn't present, e.g. self-hosted).
         try {
             $billingChanges = $billingWorkspace

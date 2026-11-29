@@ -1,15 +1,11 @@
 <?php
 
-use App\Enums\FunnelStep;
 use App\Enums\OnboardingQuestion;
 use App\Enums\UsageType;
-use App\Enums\WorkspaceRole;
 use App\Models\Display;
-use App\Models\FunnelEvent;
-use App\Models\OnboardingAnswer;
 use App\Models\User;
 use App\Models\Workspace;
-use App\Models\WorkspaceMember;
+use App\Services\OnboardingAnswers;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -21,8 +17,8 @@ beforeEach(function () {
 });
 
 /**
- * Two optional questions on the dashboard, after the first display: how many rooms, and
- * what the workspace used before. Answers land in onboarding_answers, one row per click.
+ * How many rooms and what the workspace used before are asked in the onboarding only. The overview
+ * never asks existing customers; the answers land in onboarding_answers and reach the analytics.
  */
 
 /**
@@ -37,140 +33,11 @@ function businessWorkspaceWithDisplay(): array
     return [$workspace, $owner];
 }
 
-function answerProfile(User $user, array $payload)
-{
-    return test()->actingAs($user)->postJson(route('workspace.profile.update'), $payload);
-}
-
-test('the owner sees the card after the first display, with the options of the onboarding design', function () {
-    [$workspace, $owner] = businessWorkspaceWithDisplay();
-
-    $this->actingAs($owner)->get(route('dashboard'))
-        ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page
-            ->where('profileCard.firstDisplay', true)
-            ->where('profileCard.roomOptions.2.label', '6 to 25')
-            ->where('profileCard.solutionOptions.1.label', 'Outlook or Google only')
-            ->where('profileCard.solutionOptions.5.label', 'Pronestor'));
-
-    expect(FunnelEvent::where('workspace_id', $workspace->id)->where('event', 'profile_card_shown')->count())->toBe(1);
-
-    $this->actingAs($owner)->get(route('dashboard'));
-    expect(FunnelEvent::where('workspace_id', $workspace->id)->where('event', 'profile_card_shown')->count())->toBe(1);
-});
-
-test('nobody is asked before the first display', function () {
-    $owner = User::factory()->active()->create(['usage_type' => UsageType::BUSINESS]);
-
-    $this->actingAs($owner)->get(route('dashboard'))->assertOk()->assertInertia(fn (Assert $page) => $page->where('profileCard', null));
-});
-
-test('a member, a personal user and a self-hosted instance are not asked', function () {
-    [$workspace, $owner] = businessWorkspaceWithDisplay();
-
-    $member = User::factory()->active()->create(['usage_type' => UsageType::BUSINESS]);
-    WorkspaceMember::create(['workspace_id' => $workspace->id, 'user_id' => $member->id, 'role' => WorkspaceRole::MEMBER]);
-    expect($workspace->shouldAskProfile($member))->toBeFalse();
-
-    $owner->update(['usage_type' => UsageType::PERSONAL]);
-    expect($workspace->fresh()->shouldAskProfile($owner->fresh()))->toBeFalse();
-
-    $owner->update(['usage_type' => UsageType::BUSINESS]);
-    config(['settings.is_self_hosted' => true]);
-    expect($workspace->fresh()->shouldAskProfile($owner->fresh()))->toBeFalse();
-});
-
-test('each click is stored as its own answer, with who gave it and where', function () {
-    [$workspace, $owner] = businessWorkspaceWithDisplay();
-
-    answerProfile($owner, ['question' => 'rooms', 'value' => '6-25'])->assertNoContent();
-
-    $answer = OnboardingAnswer::sole();
-    expect($answer->workspace_id)->toBe($workspace->id)
-        ->and($answer->user_id)->toBe($owner->id)
-        ->and($answer->question)->toBe('rooms')
-        ->and($answer->value)->toBe('6-25')
-        ->and($answer->source)->toBe('dashboard_card')
-        ->and($workspace->shouldAskProfile($owner))->toBeTrue();
-});
-
-test('a changed answer keeps the earlier one as history', function () {
-    [$workspace, $owner] = businessWorkspaceWithDisplay();
-
-    answerProfile($owner, ['question' => 'rooms', 'value' => '1']);
-    $this->travel(1)->minutes();
-    answerProfile($owner, ['question' => 'rooms', 'value' => '25+']);
-
-    expect(OnboardingAnswer::count())->toBe(2)
-        ->and($workspace->latestAnswer(OnboardingQuestion::ROOMS)->value)->toBe('25+');
-});
-
-test('answering the second question ends the card', function () {
-    [$workspace, $owner] = businessWorkspaceWithDisplay();
-
-    answerProfile($owner, ['question' => 'previous_solution', 'value' => 'calendar_only'])->assertNoContent();
-
-    expect($workspace->shouldAskProfile($owner))->toBeFalse();
-});
-
-test('something else needs a name, which is stored with the answer', function () {
-    [$workspace, $owner] = businessWorkspaceWithDisplay();
-
-    answerProfile($owner, ['question' => 'previous_solution', 'value' => 'other'])->assertUnprocessable();
-    answerProfile($owner, ['question' => 'previous_solution', 'value' => 'other', 'text' => 'Meetio'])->assertNoContent();
-
-    expect($workspace->latestAnswer(OnboardingQuestion::PREVIOUS_SOLUTION)->text)->toBe('Meetio');
-});
-
-test('text is only kept for the option that asks for it', function () {
-    [$workspace, $owner] = businessWorkspaceWithDisplay();
-
-    answerProfile($owner, ['question' => 'previous_solution', 'value' => 'joan', 'text' => 'stray'])->assertNoContent();
-
-    expect($workspace->latestAnswer(OnboardingQuestion::PREVIOUS_SOLUTION)->text)->toBeNull();
-});
-
-test('an unknown question or option is refused', function () {
+test('the overview never asks the profile questions, also not after the first display', function () {
     [, $owner] = businessWorkspaceWithDisplay();
 
-    answerProfile($owner, ['question' => 'shoe_size', 'value' => '42'])->assertUnprocessable();
-    answerProfile($owner, ['question' => 'rooms', 'value' => '500'])->assertUnprocessable();
-
-    expect(OnboardingAnswer::count())->toBe(0);
-});
-
-test('a question can be skipped explicitly', function () {
-    [$workspace, $owner] = businessWorkspaceWithDisplay();
-
-    answerProfile($owner, ['question' => 'rooms', 'value' => 'skipped'])->assertNoContent();
-
-    expect($workspace->latestAnswer(OnboardingQuestion::ROOMS)->value)->toBe(OnboardingAnswer::SKIPPED);
-});
-
-test('closing the card keeps earlier answers and hides it for good', function () {
-    [$workspace, $owner] = businessWorkspaceWithDisplay();
-    answerProfile($owner, ['question' => 'rooms', 'value' => '2-5']);
-
-    $this->actingAs($owner)->postJson(route('workspace.profile.dismiss'))->assertNoContent();
-
-    expect($workspace->latestAnswer(OnboardingQuestion::ROOMS)->value)->toBe('2-5')
-        ->and(FunnelEvent::where('event', FunnelStep::PROFILE_CARD_DISMISSED->value)->count())->toBe(1)
-        ->and($workspace->shouldAskProfile($owner))->toBeFalse();
-
-    $this->actingAs($owner)->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page->where('profileCard', null));
-});
-
-test('a member cannot answer for the workspace', function () {
-    [$workspace] = businessWorkspaceWithDisplay();
-    $member = User::factory()->active()->create();
-    WorkspaceMember::create(['workspace_id' => $workspace->id, 'user_id' => $member->id, 'role' => WorkspaceRole::MEMBER]);
-
-    $this->actingAs($member)
-        ->withSession(['selected_workspace_id' => $workspace->id])
-        ->postJson(route('workspace.profile.update'), ['question' => 'rooms', 'value' => '1'])
-        ->assertForbidden();
-
-    expect(OnboardingAnswer::count())->toBe(0);
+    $this->actingAs($owner)->get(route('dashboard'))->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->missing('profileCard'));
 });
 
 test('the latest answers reach the analytics snapshot, with the room range as numbers', function () {
@@ -187,8 +54,8 @@ test('the latest answers reach the analytics snapshot, with the room range as nu
     }
 
     [$workspace, $owner] = businessWorkspaceWithDisplay();
-    answerProfile($owner, ['question' => 'rooms', 'value' => '25+']);
-    answerProfile($owner, ['question' => 'previous_solution', 'value' => 'other', 'text' => 'Meetio']);
+    OnboardingAnswers::store($workspace, $owner, OnboardingQuestion::ROOMS, '25+', null, 'onboarding');
+    OnboardingAnswers::store($workspace, $owner, OnboardingQuestion::PREVIOUS_SOLUTION, 'other', 'Meetio', 'onboarding');
 
     $this->artisan('app:refresh-analytics')->assertSuccessful();
 

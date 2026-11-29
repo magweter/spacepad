@@ -50,17 +50,9 @@ class CalendarsPageController extends Controller
             ->merge($caldav->map(fn (CalDAVAccount $a) => $this->account($request, $a, 'caldav')))
             ->values();
 
-        $calendars = collect()
-            ->merge($outlook->flatMap(fn ($a) => $a->calendars->map(fn ($c) => $this->calendar($c, 'Microsoft 365'))))
-            ->merge($google->flatMap(fn ($a) => $a->calendars->map(fn ($c) => $this->calendar($c, 'Google Workspace'))))
-            ->merge($caldav->flatMap(fn ($a) => $a->calendars->map(fn ($c) => $this->calendar($c, 'CalDAV'))))
-            ->sortBy(fn ($c) => mb_strtolower($c['name']))
-            ->values();
-
         return Inertia::render('Calendars/Index', [
             'shell' => PortalShell::for($request, $workspace, 'calendars'),
             'accounts' => $accounts->all(),
-            'calendars' => $calendars->all(),
             'notices' => $this->notices($accounts),
             'openModal' => $this->openModal($request, $accounts),
             'adminConsent' => $request->session()->get('needs_admin_consent') ? [
@@ -113,6 +105,11 @@ class CalendarsPageController extends Controller
             'usesServiceAccount' => $usesServiceAccount,
             'needsServiceAccount' => $usesServiceAccount && ! $account->service_account_file_path,
             'calendars' => $account->calendars->count(),
+            // Which room calendars it serves and to which displays, for the tooltip on the card.
+            'calendarList' => $account->calendars
+                ->map(fn (Calendar $calendar) => $this->calendar($calendar))
+                ->sortBy(fn ($c) => mb_strtolower($c['name']))
+                ->values()->all(),
             'displays' => $account->calendars->sum(fn (Calendar $c) => $c->displays->count()),
             'canDelete' => ! $inUse && $request->user()->can('delete', $account),
             'deleteUrl' => match ($provider) {
@@ -126,13 +123,12 @@ class CalendarsPageController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function calendar(Calendar $calendar, string $source): array
+    private function calendar(Calendar $calendar): array
     {
         return [
             'id' => $calendar->id,
             'name' => $calendar->room?->name ?: $calendar->name ?: 'Calendar',
             'email' => $calendar->room?->email_address,
-            'source' => $source,
             'displays' => $calendar->displays->sortBy('name')->map(fn (Display $d) => [
                 'name' => $d->display_name ?: $d->name,
                 'url' => route('displays.configure', $d),

@@ -19,7 +19,9 @@ use App\Services\FunnelTracking;
 use App\Services\GoogleService;
 use App\Services\OutlookService;
 use App\Services\RoomDetailsService;
+use App\Support\PortalEvents;
 use Exception;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -149,9 +151,80 @@ class DisplayController extends Controller
         // next settings poll to happen to land after the write.
         $display->touch();
 
-        return redirect()
-            ->route('displays.configure', $display)
-            ->with('success', 'Display information updated. Changes may take up to 1 minute to appear on your display.');
+        // Back to where it was edited: the configure page, or the Edit window on the Displays page
+        // or the overview (which a free workspace uses too; the configure page is Pro).
+        return back()->with('success', 'Display information updated. Changes may take up to 1 minute to appear on your display.');
+    }
+
+    /**
+     * What the Edit window needs to switch a display's calendar: the workspace's accounts, where
+     * their rooms and calendars come from, and where to connect another account.
+     */
+    public function calendarOptions(Request $request, Display $display): JsonResponse
+    {
+        $this->authorize('update', $display);
+
+        return response()->json([
+            'accounts' => FirstDisplayController::accountsFor($display->workspace),
+            'urls' => [
+                'resources' => route('setup.first-display.resources'),
+                'update' => route('displays.calendar.update', $display),
+                'connect' => route('calendars.index'),
+            ],
+        ]);
+    }
+
+    /**
+     * Point a display at another room or calendar, from the Edit window. Free like the rest of Edit.
+     *
+     * The account must belong to the display's workspace (the same check as creating a display).
+     * The old calendar's webhook subscriptions go; the renewal job subscribes to the new one. The old
+     * calendar is removed once no display uses it, as on delete.
+     */
+    public function updateCalendar(Request $request, Display $display): RedirectResponse
+    {
+        $this->authorize('update', $display);
+
+        $data = $request->validate([
+            'provider' => 'required|string|in:outlook,google,caldav',
+            'account' => 'required|string',
+            'room' => 'required_without:calendar|nullable|string',
+            'calendar' => 'required_without:room|nullable|string',
+        ], [
+            'room.required_without' => 'Pick a room or a calendar.',
+            'calendar.required_without' => 'Pick a room or a calendar.',
+        ]);
+
+        $account = match ($data['provider']) {
+            'outlook' => OutlookAccount::findOrFail($data['account']),
+            'google' => GoogleAccount::findOrFail($data['account']),
+            'caldav' => CalDAVAccount::findOrFail($data['account']),
+        };
+        $this->authorize('view', $account);
+        abort_if($account->workspace_id !== null && $account->workspace_id !== $display->workspace_id, 403,
+            'This calendar account does not belong to the workspace of this display.');
+
+        $data = array_filter($data, fn ($v) => $v !== null && $v !== '');
+        $old = $display->calendar;
+
+        DB::transaction(function () use ($display, $data) {
+            $calendar = $this->createCalendar($data, $display->workspace);
+            if ($calendar->id === $display->calendar_id) {
+                return;
+            }
+
+            $display->eventSubscriptions()->delete();
+            $display->update(['calendar_id' => $calendar->id, 'last_sync_at' => null]);
+        });
+
+        $display->refresh();
+        if ($old && $old->id !== $display->calendar_id && $old->displays()->count() === 0) {
+            $old->delete();
+        }
+        PortalEvents::forget($display);
+        $display->touch();
+
+        return back()->with('success', 'Calendar changed. The tablet shows the new room within a minute.');
     }
 
     public function updateStatus(Request $request, Display $display): RedirectResponse
@@ -163,33 +236,30 @@ class DisplayController extends Controller
         ]);
 
         if ($data['status'] === DisplayStatus::ACTIVE->value && $this->freePlan->hasOtherLiveDisplay($display)) {
-            return redirect()
-                ->route('displays.index', ['display' => $display->id])
+            return $this->backTo($request, $display)
                 ->with('error', 'The free plan has one active display. Upgrade to Pro to use more.');
         }
 
         $display->update(['status' => $data['status']]);
 
-        return redirect()
-            ->route('displays.index', ['display' => $display->id])
+        return $this->backTo($request, $display)
             ->with('status', 'Display status has been changed.');
     }
 
     /**
      * On the free plan, pick which display is the active one. The current one waits for Pro.
      */
-    public function makeActive(Display $display): RedirectResponse
+    public function makeActive(Request $request, Display $display): RedirectResponse
     {
         $this->authorize('update', $display);
 
         $this->freePlan->makeActive($display);
 
-        return redirect()
-            ->route('displays.index', ['display' => $display->id])
+        return $this->backTo($request, $display)
             ->with('success', 'This display is now the active one.');
     }
 
-    public function delete(Display $display): RedirectResponse
+    public function delete(Request $request, Display $display): RedirectResponse
     {
         $this->authorize('delete', $display);
 
@@ -205,9 +275,33 @@ class DisplayController extends Controller
             $calendar->delete();
         }
 
-        return redirect()
-            ->route('displays.index')
+        // Back where it was deleted, without the details window of a display that is gone.
+        return $this->backTo($request, null)
             ->with('status', 'Display has successfully been deleted.');
+    }
+
+    /**
+     * Back to the page the action came from (the overview, the Displays page), never somewhere
+     * else. The Displays page keeps the open display in ?display=; after a delete that is dropped.
+     * Without a usable referrer (a direct request), the Displays page.
+     */
+    private function backTo(Request $request, ?Display $display): RedirectResponse
+    {
+        $fallback = route('displays.index', $display ? ['display' => $display->id] : []);
+        $previous = $request->headers->get('referer');
+
+        if (! $previous || ! str_starts_with($previous, rtrim(config('app.url'), '/')) && parse_url($previous, PHP_URL_HOST) !== $request->getHost()) {
+            return redirect()->to($fallback);
+        }
+
+        if ($display === null) {
+            $parts = parse_url($previous);
+            parse_str($parts['query'] ?? '', $query);
+            unset($query['display']);
+            $previous = strtok($previous, '?').($query ? '?'.http_build_query($query) : '');
+        }
+
+        return redirect()->to($previous);
     }
 
     private function createCalendar(array $validatedData, $workspace): Calendar

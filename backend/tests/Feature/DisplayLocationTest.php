@@ -25,7 +25,7 @@ beforeEach(function () {
 
 function updateDisplayInfo(array $fields)
 {
-    return test()->actingAs(test()->user)->put(route('displays.update', test()->display), [
+    return test()->actingAs(test()->user)->from(route('displays.configure', test()->display))->put(route('displays.update', test()->display), [
         'name' => 'Boardroom tablet',
         'display_name' => 'Boardroom',
         ...$fields,

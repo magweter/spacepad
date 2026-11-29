@@ -184,6 +184,7 @@ class AdminWorkspaceController extends Controller
                 ] : null,
                 'plan' => self::planBadge($workspace),
                 'hasLiveSubscription' => (bool) $workspace->liveSubscription(),
+                'advertisement' => (bool) $workspace->advertisement_enabled,
             ],
             'usage' => [
                 'displays' => $usage['displays'],
@@ -233,6 +234,7 @@ class AdminWorkspaceController extends Controller
             'urls' => [
                 'index' => route('admin.workspaces.index'),
                 'billing' => route('admin.workspaces.billing', $workspace),
+                'features' => route('admin.workspaces.features', $workspace),
             ],
         ]);
     }
@@ -288,6 +290,26 @@ class AdminWorkspaceController extends Controller
         $this->refreshAnalyticsBilling($workspace);
 
         return back()->with('success', 'Billing settings updated.');
+    }
+
+    /**
+     * Switch workspace features on or off. Advertisement shows the Advertisement section on the
+     * displays and profiles of this workspace; nobody outside an admin can turn it on.
+     */
+    public function updateFeatures(Request $request, Workspace $workspace): RedirectResponse
+    {
+        $this->checkAdminAccess();
+
+        $validated = $request->validate(['advertisement' => ['required', 'boolean']]);
+        $workspace->update(['advertisement_enabled' => $validated['advertisement']]);
+
+        logger()->info('Admin updated workspace features', [
+            'workspace_id' => $workspace->id,
+            'admin_id' => Auth::id(),
+            'advertisement' => $workspace->advertisement_enabled,
+        ]);
+
+        return back()->with('success', $workspace->advertisement_enabled ? 'Advertisement is on for this workspace.' : 'Advertisement is off for this workspace.');
     }
 
     /**

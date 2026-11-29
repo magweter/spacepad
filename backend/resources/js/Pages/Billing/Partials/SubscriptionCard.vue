@@ -11,7 +11,7 @@ const notes = {
     unlimited: 'This workspace has Pro at no charge.',
     portal: 'Change your payment method, download invoices or manage your subscription in the Lemon Squeezy billing portal.',
     modal: 'Your subscription is managed in Lemon Squeezy.',
-    checkout: 'Pro unlocks multiple displays, boards, check-in, personalisation and inviting colleagues.',
+    checkout: 'No subscription active.',
     others: 'This workspace is on Pro. Only owners and admins can change the subscription.',
     ask: 'Ask an owner or admin of this workspace to upgrade to Pro.',
 };

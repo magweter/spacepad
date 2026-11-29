@@ -11,6 +11,7 @@ use App\Models\Display;
 use App\Models\DisplayProfile;
 use App\Support\PortalEvents;
 use App\Support\PortalShell;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -75,6 +76,30 @@ class DisplaysPageController extends Controller
     }
 
     /**
+     * One display as the details window needs it, for the overview: the same data as a row on
+     * the Displays page, so the window opens there without leaving the page.
+     */
+    public function details(Request $request, Display $display): JsonResponse
+    {
+        $user = $request->user();
+        $workspace = $user->getSelectedWorkspace();
+        abort_unless($workspace !== null && $display->workspace_id === $workspace->id, 404);
+
+        PortalEvents::reset();
+        $display->load(['calendar.outlookAccount', 'calendar.googleAccount', 'calendar.caldavAccount', 'calendar.room', 'settings', 'profile']);
+        $devices = Device::where('workspace_id', $workspace->id)->where('display_id', $display->id)->get();
+
+        return response()->json([
+            'display' => $this->display($display, $devices),
+            'connectCode' => $workspace->getConnectCode($user),
+            'urls' => [
+                'pairing' => route('setup.first-display', ['step' => 'tablet']),
+                'calendars' => route('calendars.index'),
+            ],
+        ]);
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function display(Display $display, Collection $devices): array
@@ -92,6 +117,16 @@ class DisplaysPageController extends Controller
         return [
             'id' => $display->id,
             'name' => $display->name,
+            // The basics anyone who manages the display can change, Pro or not: see the Edit window.
+            'edit' => [
+                'name' => $display->name,
+                'displayName' => $display->display_name,
+                'location' => $display->location,
+                'capacity' => $display->capacity,
+                'url' => route('displays.update', $display),
+                'calendar' => $display->calendar?->name,
+                'calendarOptions' => route('displays.calendar.options', $display),
+            ],
             'displayName' => $display->display_name,
             'status' => $display->status?->value,
             'statusLabel' => $display->status?->label(),
@@ -106,6 +141,8 @@ class DisplaysPageController extends Controller
             'device' => $latest ? $device($latest) : null,
             'devices' => $devices->map($device)->all(),
             'hasData' => $cached !== null,
+            // The same as on the overview (PortalRooms::room), so both show "Not loaded" for it.
+            'error' => $cached === null && PortalEvents::failed($display) ? 'the calendar could not be read' : null,
             // Sent in UTC: the browser places them on its own day.
             'events' => collect($cached ?? [])
                 ->filter(fn ($e) => $e->end?->gt(now()->subDay()) && $e->start?->lt(now()->addDay()))

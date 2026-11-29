@@ -1,6 +1,8 @@
 <script setup>
 // Connect a calendar account: pick the provider and what Spacepad may do, then sign in there.
-// The sign-in leaves the app, so this is a real form post rather than an Inertia visit.
+// The sign-in leaves the app, so this is a real form post rather than an Inertia visit. With
+// `reconnect` (an account that lost access) it signs in again for that account: same provider,
+// and the server updates that account instead of adding a new one.
 import { computed, ref, watch } from 'vue';
 import { usePage } from '@inertiajs/vue3';
 import Modal from '../../../DesignSystem/Modal.vue';
@@ -11,6 +13,7 @@ const props = defineProps({
     open: Boolean,
     provider: { type: String, default: null },
     permission: { type: String, default: 'write' },
+    reconnect: { type: Object, default: null },
     urls: { type: Object, required: true },
 });
 defineEmits(['close']);
@@ -20,7 +23,7 @@ const enabled = computed(() => page.props.app?.providers ?? {});
 const providers = computed(() => [
     { key: 'microsoft', tile: 'M', title: 'Microsoft 365', body: 'Outlook and Exchange room mailboxes.', action: props.urls.outlookAuth },
     { key: 'google', tile: 'G', title: 'Google Workspace', body: 'Google Calendar and room resources.', action: props.urls.googleAuth },
-].filter((p) => enabled.value[p.key]));
+].filter((p) => enabled.value[p.key] && (!props.reconnect || p.key === props.reconnect.provider)));
 
 const picked = ref(null);
 const access = ref('write');
@@ -37,12 +40,14 @@ watch(() => props.open, (open) => {
 </script>
 
 <template>
-    <Modal :open="open" title="Connect a calendar" width="560px" @close="$emit('close')">
+    <Modal :open="open" :title="reconnect ? 'Sign in again' : 'Connect a calendar'" width="560px" @close="$emit('close')">
         <form v-if="providers.length" id="connect-source" method="POST" :action="chosen?.action" class="flex flex-col gap-4" @submit="sending = true">
             <input type="hidden" name="_token" :value="csrf()">
             <input type="hidden" name="permission_type" :value="access">
+            <input v-if="reconnect" type="hidden" name="reconnect" :value="reconnect.id">
+            <p v-if="reconnect" class="text-[13px] text-ink-2">Sign in with <span class="font-semibold">{{ reconnect.email }}</span>. Its displays keep their rooms and pick up again right after.</p>
 
-            <div class="grid gap-3 sm:grid-cols-2">
+            <div v-if="!reconnect" class="grid gap-3 sm:grid-cols-2">
                 <ChoiceCard v-for="p in providers" :key="p.key" :selected="picked === p.key" @select="picked = p.key">
                     <span class="flex h-9 w-9 flex-none items-center justify-center rounded-lg bg-info-bg text-[15px] font-bold text-info">{{ p.tile }}</span>
                     <span class="flex min-w-0 flex-col">
@@ -73,7 +78,7 @@ watch(() => props.open, (open) => {
             Microsoft and Google are not enabled on this instance. Ask your administrator to configure them.
         </p>
 
-        <a v-if="enabled.caldav" :href="urls.caldavCreate" class="self-start text-[13px] font-semibold text-navy hover:underline">
+        <a v-if="enabled.caldav && !reconnect" :href="urls.caldavCreate" class="self-start text-[13px] font-semibold text-navy hover:underline">
             Using Nextcloud, iCloud or another CalDAV server? →
         </a>
 

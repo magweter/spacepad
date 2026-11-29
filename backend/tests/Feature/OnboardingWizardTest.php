@@ -80,7 +80,7 @@ test('the workspace step saves the usage and the workspace name', function () {
         ->and(stepsRecorded($user))->toBe(['onboarding_step_completed:workspace']);
 });
 
-test('a self-hosted instance asks to accept the licence terms', function () {
+test('a self-hosted instance asks to accept the license terms', function () {
     config(['settings.is_self_hosted' => true]);
     $user = newcomer();
     $user->update(['terms_accepted_at' => null]);
@@ -292,7 +292,7 @@ test('the first step cannot be skipped', function () {
     expect(stepsRecorded($user))->not->toContain('onboarding_step_skipped:workspace');
 });
 
-test('the licence terms on a self-hosted instance cannot be skipped', function () {
+test('the license terms on a self-hosted instance cannot be skipped', function () {
     config(['settings.is_self_hosted' => true]);
     $user = newcomer();
     $user->update(['terms_accepted_at' => null]);
@@ -301,7 +301,7 @@ test('the licence terms on a self-hosted instance cannot be skipped', function (
         ->assertSessionHasErrors('accept_terms');
 });
 
-test('skipping the whole wizard on a self-hosted instance still needs the licence terms', function () {
+test('skipping the whole wizard on a self-hosted instance still needs the license terms', function () {
     config(['settings.is_self_hosted' => true]);
     $user = newcomer();
     $user->update(['terms_accepted_at' => null, 'usage_type' => UsageType::BUSINESS]);
@@ -311,7 +311,7 @@ test('skipping the whole wizard on a self-hosted instance still needs the licenc
     expect($user->fresh()->onboarding_completed_at)->toBeNull();
 });
 
-test('a finished wizard does not count on a self-hosted instance until the licence is accepted', function () {
+test('a finished wizard does not count on a self-hosted instance until the license is accepted', function () {
     config(['settings.is_self_hosted' => true]);
     $user = newcomer();
     $user->update(['terms_accepted_at' => null, 'usage_type' => UsageType::BUSINESS, 'onboarding_completed_at' => now()]);
@@ -461,7 +461,7 @@ test('the organisation step offers six needs at most, without room displays', fu
         ->and(Feature::from('room_displays')->label())->toBe('Room displays');
 });
 
-test('a tablet of another display does not count as paired to this one', function () {
+test('only a tablet that picked this display counts as connected', function () {
     $user = User::factory()->active()->create();
     $workspace = $user->primaryWorkspace();
     $other = Display::factory()->create(['workspace_id' => $workspace->id, 'user_id' => $user->id]);
@@ -472,9 +472,16 @@ test('a tablet of another display does not count as paired to this one', functio
         ->getJson(route('setup.first-display.device-status', ['display' => $display->id]))
         ->assertJson(['paired' => false]);
 
-    // A tablet paired since, that has not picked a room yet, does count.
-    Device::factory()->create(['user_id' => $user->id, 'workspace_id' => $workspace->id, 'display_id' => null, 'name' => 'New iPad']);
+    // A tablet that entered the code since, but has not picked this display on the tablet, is
+    // signed in, not connected: the overview would show no tablet for this display.
+    $tablet = Device::factory()->create(['user_id' => $user->id, 'workspace_id' => $workspace->id, 'display_id' => null, 'name' => 'New iPad']);
     $this->actingAs($user)
         ->getJson(route('setup.first-display.device-status', ['display' => $display->id]))
-        ->assertJson(['paired' => true, 'name' => 'New iPad']);
+        ->assertJson(['paired' => false, 'signedIn' => 'New iPad']);
+
+    // Once it picks this display, it is connected.
+    $tablet->update(['display_id' => $display->id]);
+    $this->actingAs($user)
+        ->getJson(route('setup.first-display.device-status', ['display' => $display->id]))
+        ->assertJson(['paired' => true, 'name' => 'New iPad', 'signedIn' => null]);
 });

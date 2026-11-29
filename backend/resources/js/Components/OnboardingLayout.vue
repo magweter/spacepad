@@ -19,7 +19,7 @@ const initials = computed(() => (props.user.name || props.user.email || '?').spl
 
 <template>
     <div class="flex min-h-screen flex-wrap bg-ground text-sm leading-normal text-ink">
-        <aside class="flex flex-[0_0_100%] flex-col gap-8 bg-surface px-6 py-7 text-ink-3 md:m-4 md:mr-0 md:flex-[0_0_340px] md:rounded-2xl md:border md:border-line-soft md:p-9">
+        <aside class="flex flex-[0_0_100%] flex-col gap-8 bg-surface px-6 py-7 text-ink-3 md:m-4 md:mr-0 md:flex-[0_0_340px] md:rounded-2xl md:border md:border-line md:p-9">
             <Logo />
             <div class="flex flex-col gap-1.5">
                 <h1 class="text-2xl leading-[1.2] font-bold tracking-tight text-navy">{{ title }}</h1>

@@ -8,6 +8,7 @@ use App\Models\Display;
 use App\Models\DisplayProfile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
 uses(RefreshDatabase::class);
@@ -263,4 +264,63 @@ test('resetting a display to its profile removes its own settings', function () 
 
     // Own setting gone → now inherits the profile value.
     expect(DisplaySettings::getSetting($display->fresh(), 'text_available'))->toBe('Vrij');
+});
+
+test('a display\'s settings can be saved as a new profile that the display then follows', function () {
+    Storage::fake('public');
+    Storage::disk('public')->put('logos/own.png', 'png');
+
+    $old = DisplayProfile::factory()->create(['workspace_id' => $this->workspace->id, 'name' => 'Old']);
+    ProfileSettings::set($old, 'font_family', 'Roboto', 'string');
+    $display = Display::factory()->create(['workspace_id' => $this->workspace->id, 'display_profile_id' => $old->id, 'name' => 'Boardroom']);
+    DisplaySettings::setSetting($display, 'booking_enabled', true, 'boolean');
+    DisplaySettings::setSetting($display, 'text_available', 'Vrij', 'string');
+    DisplaySettings::setSetting($display, 'logo', 'logos/own.png', 'string');
+
+    $this->actingAs($this->user)
+        ->from(route('displays.configure', $display))
+        ->post(route('displays.save-as-profile', $display), ['name' => 'Meeting rooms'])
+        ->assertRedirect(route('displays.configure', $display))
+        ->assertSessionHas('success');
+
+    $profile = DisplayProfile::where('name', 'Meeting rooms')->firstOrFail();
+    $display->refresh();
+
+    // The new profile holds the display's own values and what it inherited from the old profile.
+    expect($profile->workspace_id)->toBe($this->workspace->id)
+        ->and((bool) ProfileSettings::get($profile, 'booking_enabled'))->toBeTrue()
+        ->and(ProfileSettings::get($profile, 'text_available'))->toBe('Vrij')
+        ->and(ProfileSettings::get($profile, 'font_family'))->toBe('Roboto')
+        ->and($display->display_profile_id)->toBe($profile->id)
+        // The display follows the profile in every section, and looks the same as before.
+        ->and($display->settings()->count())->toBe(0)
+        ->and((bool) DisplaySettings::isBookingEnabled($display))->toBeTrue()
+        ->and(DisplaySettings::getAvailableText($display))->toBe('Vrij');
+
+    // The logo is copied, so the profile owns its own file and the display's file stays.
+    $logo = ProfileSettings::get($profile, 'logo');
+    expect($logo)->toStartWith('profiles/logos/');
+    Storage::disk('public')->assertExists([$logo, 'logos/own.png']);
+});
+
+test('saving a display as a profile needs a name, Pro and a display in reach', function () {
+    $display = Display::factory()->create(['workspace_id' => $this->workspace->id]);
+
+    $this->actingAs($this->user)
+        ->post(route('displays.save-as-profile', $display), ['name' => ''])
+        ->assertSessionHasErrors('name');
+
+    $other = Display::factory()->create(['workspace_id' => User::factory()->active()->unlimited()->create()->primaryWorkspace()->id]);
+    $this->actingAs($this->user)
+        ->post(route('displays.save-as-profile', $other), ['name' => 'Mine'])
+        ->assertForbidden();
+
+    $free = User::factory()->active()->create(['usage_type' => UsageType::BUSINESS]);
+    session()->put('selected_workspace_id', $free->primaryWorkspace()->id);
+    $freeDisplay = Display::factory()->create(['workspace_id' => $free->primaryWorkspace()->id]);
+    $this->actingAs($free)
+        ->post(route('displays.save-as-profile', $freeDisplay), ['name' => 'Mine'])
+        ->assertForbidden();
+
+    expect(DisplayProfile::count())->toBe(0);
 });

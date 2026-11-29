@@ -48,15 +48,19 @@ class PortalSchedule
             && ! in_array($display->status, [DisplayStatus::DEACTIVATED, DisplayStatus::REQUIRES_PRO], true)
             && $display->calendar_id !== null;
 
+        // Owners and admins can always book a room from the portal, also ahead; the booking
+        // settings are about the tablet at the door. Members follow those settings.
+        $manager = $viewer !== null && (bool) $display->workspace?->canBeManagedBy($viewer);
+
         return [
-            'book' => $usable && $display->isBookingEnabled(),
-            'bookAhead' => $usable && $display->isBookingEnabled() && DisplaySettings::isFutureBookingEnabled($display),
+            'book' => $usable && ($manager || $display->isBookingEnabled()),
+            'bookAhead' => $usable && ($manager || ($display->isBookingEnabled() && DisplaySettings::isFutureBookingEnabled($display))),
             'extend' => $usable && DisplaySettings::isExtendEnabled($display),
             'checkIn' => $usable && $display->isCheckInEnabled(),
             // all | tablet_only | none, as on the tablet
             'cancel' => $usable ? DisplaySettings::getCancelPermission($display) : 'none',
             // Owners and admins may extend or cancel anyone's meeting; a member only their own.
-            'manage' => $viewer !== null && (bool) $display->workspace?->canBeManagedBy($viewer),
+            'manage' => $manager,
         ];
     }
 

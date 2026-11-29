@@ -6,6 +6,7 @@ use App\Helpers\DisplaySettings;
 use App\Helpers\DisplaySettingSections;
 use App\Models\Device;
 use App\Models\Display;
+use App\Models\DisplayProfile;
 use App\Models\DisplaySetting;
 use App\Services\ImageService;
 use App\Services\RoomDetailsService;
@@ -45,7 +46,7 @@ class DisplaySettingsController extends Controller
             ? app(RoomDetailsService::class)->forDisplay($display)
             : null;
         $profile = $display->profile;
-        $advertisement = $request->user()->hasAdvertisementFeature();
+        $advertisement = $request->user()->hasAdvertisementFeature($display->workspace);
 
         $sections = collect(DisplaySettingsForm::sections())
             ->reject(fn ($s, $key) => $key === DisplaySettingSections::ADVERTISEMENT && ! $advertisement)
@@ -94,6 +95,7 @@ class DisplaySettingsController extends Controller
                 'rename' => route('displays.update', $display),
                 'resetToProfile' => route('displays.settings.reset-to-profile', $display),
                 'profiles' => route('profiles.index'),
+                'saveAsProfile' => $request->user()->can('create', DisplayProfile::class) ? route('displays.save-as-profile', $display) : null,
             ],
         ]);
     }
@@ -142,7 +144,7 @@ class DisplaySettingsController extends Controller
 
         abort_unless(DisplaySettingSections::exists($section), 404);
 
-        if ($section === DisplaySettingSections::ADVERTISEMENT && ! auth()->user()->hasAdvertisementFeature()) {
+        if ($section === DisplaySettingSections::ADVERTISEMENT && ! auth()->user()->hasAdvertisementFeature($display->workspace)) {
             abort(403, 'Advertisement feature is not enabled for your account.');
         }
 

@@ -5,7 +5,6 @@ import { nextTick, ref } from 'vue';
 import { Link, router, useForm, usePage } from '@inertiajs/vue3';
 import Logo from './Logo.vue';
 import Icon from './Icon.vue';
-import ProBadge from './Upgrade/ProBadge.vue';
 import UpgradeModal from './Upgrade/UpgradeModal.vue';
 import HelpPanel from './Help/HelpPanel.vue';
 import ToastHost from './Toasts/ToastHost.vue';
@@ -94,7 +93,6 @@ function switchTo(workspace) {
                         <span class="sp-nav-label">{{ item.label }}</span>
                         <span v-if="item.new" class="sp-chip sp-chip-available rounded-[5px] px-1.5 py-px text-[11px] leading-none">New</span>
                         <span v-else-if="item.count" class="sp-nav-count">{{ item.count }}</span>
-                        <ProBadge v-else-if="item.pro" :feature="item.key" />
                     </Link>
                 </template>
             </nav>
@@ -122,7 +120,7 @@ function switchTo(workspace) {
             </div>
         </aside>
 
-        <main class="flex min-w-0 flex-[999_1_560px] flex-col bg-ground md:my-4 md:mr-4 md:rounded-2xl">
+        <main class="flex min-w-0 flex-[999_1_560px] flex-col bg-ground md:my-4 md:mr-4 md:rounded-2xl md:border md:border-line">
             <!-- The title with its subtitle right under it; the page's actions on the right, level with both. -->
             <header v-if="title" class="flex flex-wrap items-center gap-x-6 gap-y-3 px-6 pt-7 md:px-10 md:pt-9">
                 <div class="flex min-w-0 flex-col gap-1">

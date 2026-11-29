@@ -3,16 +3,17 @@ import { computed, onBeforeUnmount, onMounted, ref, toRef } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { openUpgrade } from '../../Components/Upgrade/upgrade';
 import PortalShell from '../../Components/PortalShell.vue';
+import Icon from '../../Components/Icon.vue';
 import Button from '../../DesignSystem/Button.vue';
 import Chip from '../../DesignSystem/Chip.vue';
-import EmptyState from '../../DesignSystem/EmptyState.vue';
 import { useRoomDay } from '../../Composables/useRoomDay';
 import QuickActions from './Partials/QuickActions.vue';
 import DisplaysCard from './Partials/DisplaysCard.vue';
+import DisplayDetails from '../Displays/Partials/DisplayDetails.vue';
+import EditDisplayModal from '../Displays/Partials/EditDisplayModal.vue';
 import ListCard from './Partials/ListCard.vue';
 import UpgradeBanner from './Partials/UpgradeBanner.vue';
 import FinishSetup from './Partials/FinishSetup.vue';
-import ProfileCard from './Partials/ProfileCard.vue';
 import CancellationCard from './Partials/CancellationCard.vue';
 import AlertRow from '../../Components/AlertRow.vue';
 import { dismissAlert, doneAlerts } from '../../Components/alertDismiss';
@@ -21,12 +22,16 @@ import AttentionRow from '../../Components/Attention/AttentionRow.vue';
 
 const props = defineProps({
     shell: Object, notices: Array, rooms: Array, checklist: Object, hasPro: Boolean,
-    connectCode: String, profileCard: Object, cancellation: Object, selfHosted: Object, urls: Object,
+    connectCode: String, cancellation: Object, selfHosted: Object, urls: Object,
     boards: Object, profiles: Object,
 });
 
 const page = usePage();
 const now = ref(new Date());
+// The display whose details window is open on the overview (its details URL), or none.
+const detailsUrl = ref(null);
+// The display whose basics are being edited, or none.
+const editing = ref(null);
 // Today's figures come from the page, reloaded every minute.
 const { figures, list: roomList } = useRoomDay(toRef(props, 'rooms'), now);
 
@@ -68,7 +73,7 @@ const summary = computed(() => {
     }
     if (!f.live) return 'All quiet for now. Your rooms light up here as soon as their tablets come online.';
     const bookings = f.bookings ? `${plural(f.bookings, 'booking is', 'bookings are')} lined up today` : 'the day is still wide open';
-    return `Looking good! ${f.free} of ${plural(f.live, 'room is', 'rooms are')} free right now, and ${bookings}.`;
+    return `Everything is looking good. ${f.free} of ${plural(f.live, 'room is', 'rooms are')} free right now, and ${bookings}.`;
 });
 const code = computed(() => props.connectCode?.match(/.{1,3}/g)?.join(' '));
 
@@ -90,7 +95,8 @@ onBeforeUnmount(() => { clearInterval(tick); clearInterval(poll); });
 
     <PortalShell :shell="shell" :title="greeting" :subtitle="summary">
         <div class="flex flex-col gap-6 px-6 pt-6 pb-10 md:px-10">
-            <UpgradeBanner v-if="!hasPro" :self-hosted="!!selfHosted" :pricing-url="urls.pricing" />
+            <!-- Only once there is a display: before that, setting one up comes first. -->
+            <UpgradeBanner v-if="!hasPro && rooms.length" />
 
             <AttentionList v-if="shownNotices.length || shownAlerts.length">
                 <AlertRow v-for="a in shownAlerts" :key="a.id" :tone="a.tone" :title="a.title" :body="a.body" dismissible @dismiss="hideAlert(a)" />
@@ -101,12 +107,11 @@ onBeforeUnmount(() => { clearInterval(tick); clearInterval(poll); });
 
             <div class="grid items-start gap-6 lg:grid-cols-4">
                 <div class="flex min-w-0 flex-col gap-6 lg:col-span-3">
-                    <DisplaysCard v-if="rooms.length" :rooms="roomList" :has-pro="hasPro" :all-url="urls.displays" :new-url="urls.newDisplay" :must-upgrade="!!page.props.upgrade?.mustUpgradeForDisplay" />
-                    <EmptyState v-else title="No displays yet" class="sp-card">Set up a display and its room shows up here and on Live view.
-                        <template #actions><Button :href="urls.newDisplay">Set up a display</Button></template>
-                    </EmptyState>
-                    <template v-if="boards || profiles">
-                        <ListCard v-if="boards" title="Boards" :all-url="urls.boards" :new-url="urls.boardsCreate" new-label="New board"
+                    <DisplaysCard :rooms="roomList" :has-pro="hasPro" :all-url="urls.displays" :new-url="urls.newDisplay" :must-upgrade="!!page.props.upgrade?.mustUpgradeForDisplay"
+                          @details="(d) => (detailsUrl = d.urls.detailsData)" @edit="(e) => (editing = e)" />
+                    <div v-if="boards || profiles" class="grid items-start gap-6 md:grid-cols-2">
+                        <ListCard v-if="boards" title="Boards"
+                                  description="Boards are overviews for displaying multiple rooms at once. Generally used on big screens, for example at a reception or in a hallway." :all-url="urls.boards" :new-url="urls.boardsCreate" new-label="New board"
                                   :total="boards.total" :shown="boards.items.length" empty="No boards yet. A board shows many rooms at once, on a TV or in the browser.">
                             <div v-for="b in boards.items" :key="b.id" class="flex items-center gap-3.5 px-5 py-3">
                                 <span class="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -114,24 +119,27 @@ onBeforeUnmount(() => { clearInterval(tick); clearInterval(poll); });
                                     <span class="text-xs text-muted">{{ b.meta }}</span>
                                 </span>
                                 <Chip :tone="b.public ? 'available' : 'neutral'">{{ b.public ? 'Public link' : 'Private' }}</Chip>
-                                <a :href="b.showUrl" target="_blank" rel="noopener" class="sp-btn sp-btn-secondary sp-btn-sm">Open</a>
-                                <a :href="b.editUrl" class="sp-btn sp-btn-secondary sp-btn-sm">Edit</a>
+                                <!-- Same 6px between buttons as the actions of the displays table. -->
+                                <span class="flex items-center gap-1.5">
+                                    <a :href="b.showUrl" target="_blank" rel="noopener" class="sp-btn sp-btn-secondary sp-btn-sm"><Icon name="external" :size="14" />Open</a>
+                                    <a :href="b.editUrl" class="sp-btn sp-btn-info sp-btn-sm"><Icon name="pencil" :size="14" />Edit</a>
+                                </span>
                             </div>
                         </ListCard>
-                        <ListCard v-if="profiles" title="Profiles" :all-url="urls.profiles" :new-url="urls.profilesCreate" new-label="New profile"
+                        <ListCard v-if="profiles" title="Profiles"
+                                  description="Profiles are sets of settings to make managing many displays at once easy. Change a profile once and every display that uses it follows." :all-url="urls.profiles" :new-url="urls.profilesCreate" new-label="New profile"
                                   :total="profiles.total" :shown="profiles.items.length" empty="No profiles yet. A profile sets up many displays at once.">
                             <div v-for="p in profiles.items" :key="p.id" class="flex items-center gap-3.5 px-5 py-3">
                                 <span class="min-w-0 flex-1 truncate text-sm font-semibold text-navy">{{ p.name }}</span>
                                 <span class="text-xs whitespace-nowrap text-muted">{{ p.displays ? `${p.displays} ${p.displays === 1 ? 'display' : 'displays'}` : 'Not used yet' }}</span>
-                                <Link :href="p.editUrl" class="sp-btn sp-btn-secondary sp-btn-sm">Edit</Link>
+                                <Link :href="p.editUrl" class="sp-btn sp-btn-info sp-btn-sm"><Icon name="pencil" :size="14" />Edit</Link>
                             </div>
                         </ListCard>
-                    </template>
+                    </div>
                 </div>
 
                 <aside aria-label="Setup" class="flex min-w-0 flex-col gap-4">
                     <CancellationCard v-if="cancellation" :card="cancellation" />
-                    <ProfileCard v-if="profileCard" :card="profileCard" />
                     <div v-if="code" class="sp-card flex flex-col gap-2 px-5 py-[18px]">
                         <h2 class="font-display text-base font-bold tracking-tight">Pair a tablet</h2>
                         <p class="text-[13px] text-muted">Open the Spacepad app on the tablet and enter this code.</p>
@@ -147,5 +155,8 @@ onBeforeUnmount(() => { clearInterval(tick); clearInterval(poll); });
                 </aside>
             </div>
         </div>
+        <DisplayDetails :url="detailsUrl" :has-pro="hasPro" @close="detailsUrl = null" @edit="(e) => { detailsUrl = null; editing = e; }"
+                        @changed="router.reload({ only: ['rooms', 'notices', 'alerts'] })" />
+        <EditDisplayModal :edit="editing" @close="editing = null" />
     </PortalShell>
 </template>

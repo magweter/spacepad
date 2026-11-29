@@ -43,7 +43,15 @@ class GoogleService
      *
      * @throws Exception
      */
-    public function authenticateGoogleAccount(string $authCode, PermissionType $permissionType = PermissionType::READ, ?GoogleBookingMethod $bookingMethod = null, ?Workspace $workspace = null): GoogleAccount
+    /**
+     * Exchange the sign-in code and save the account. Signing in again ($reconnect) updates that
+     * account and only accepts the same Google account. Otherwise the same Google account in the
+     * same workspace is one account, whoever of its members connects it: it is updated, never
+     * added a second time, and keeps its booking method unless a new one is given.
+     *
+     * @throws \App\Exceptions\CalendarAccountMismatch
+     */
+    public function authenticateGoogleAccount(string $authCode, PermissionType $permissionType = PermissionType::READ, ?GoogleBookingMethod $bookingMethod = null, ?Workspace $workspace = null, ?GoogleAccount $reconnect = null): GoogleAccount
     {
         $accessToken = $this->client->fetchAccessTokenWithAuthCode($authCode);
         if (Arr::exists($accessToken, 'error')) {
@@ -61,16 +69,21 @@ class GoogleService
         // and such rows are invisible to every workspace-scoped query and policy.
         $workspaceId = ($workspace ?? auth()->user()->getSelectedWorkspace())?->id;
 
+        if ($reconnect && $reconnect->google_id !== $googleUserInfo->id) {
+            throw \App\Exceptions\CalendarAccountMismatch::for($reconnect->email, $googleUserInfo->email);
+        }
+
+        $account = $reconnect ?? GoogleAccount::query()
+            ->where('google_id', $googleUserInfo->id)
+            ->where('workspace_id', $workspaceId)
+            ->oldest()
+            ->first();
+
+        $account ??= new GoogleAccount(['user_id' => auth()->id(), 'workspace_id' => $workspaceId]);
+
         // Save the user's Google account and tokens in the database
-        return GoogleAccount::updateOrCreate(
-            [
-                'user_id' => auth()->id(),
+        $account->fill([
                 'google_id' => $googleUserInfo->id,
-                'workspace_id' => $workspaceId,
-            ],
-            [
-                'user_id' => auth()->id(),
-                'workspace_id' => $workspaceId,
                 'email' => $googleUserInfo->email,
                 'name' => $googleUserInfo->name,
                 'avatar' => $googleUserInfo->picture,
@@ -80,9 +93,13 @@ class GoogleService
                 'token_expires_at' => now()->addSeconds($accessToken['expires_in']),
                 'status' => AccountStatus::CONNECTED,
                 'permission_type' => $permissionType,
-                'booking_method' => $bookingMethod,
-            ]
-        );
+        ]);
+        if ($bookingMethod !== null || ! $account->exists) {
+            $account->booking_method = $bookingMethod;
+        }
+        $account->save();
+
+        return $account;
     }
 
     /**

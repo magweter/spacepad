@@ -22,7 +22,7 @@ return new class extends Migration
 
         // Exactly the people the old User::isOnboarded() let through: a usage type, and a calendar
         // (their own or one in a workspace they belong to) or a skip. Someone who only picked a
-        // usage type stopped halfway and resumes the wizard. The licence check on self-hosted
+        // usage type stopped halfway and resumes the wizard. The license check on self-hosted
         // stays in isOnboarded(), so it is not repeated here.
         $hasCalendar = function ($query) {
             foreach (['outlook_accounts', 'google_accounts', 'caldav_accounts'] as $table) {

@@ -2,11 +2,9 @@
 
 namespace App\Models;
 
-use App\Enums\FunnelStep;
 use App\Enums\OnboardingQuestion;
 use App\Enums\UsageType;
 use App\Enums\WorkspaceRole;
-use App\Services\Funnel;
 use App\Services\BillingPlans;
 use App\Services\InstanceService;
 use App\Traits\HasUlid;
@@ -33,11 +31,13 @@ class Workspace extends Model
         'is_manually_billed',
         'manual_billing_unit_price',
         'billing_owner_user_id',
+        'advertisement_enabled',
     ];
 
     protected $casts = [
         'is_unlimited' => 'boolean',
         'is_manually_billed' => 'boolean',
+        'advertisement_enabled' => 'boolean',
         'manual_billing_unit_price' => 'decimal:2',
         'switch_to_monthly_requested_at' => 'datetime',
     ];
@@ -120,23 +120,6 @@ class Workspace extends Model
             ->latest('answered_at')
             ->orderByDesc('id')
             ->first();
-    }
-
-    /**
-     * Whether to ask this person the two workspace questions on the dashboard.
-     *
-     * Only after the first display, so nothing stands between signing up and getting a
-     * display running. Owners and admins of a business workspace, once: answering the last
-     * question or closing the card ends it.
-     */
-    public function shouldAskProfile(User $user): bool
-    {
-        return ! config('settings.is_self_hosted')
-            && ! $user->isPersonalUser()
-            && $user->can('update', $this)
-            && $this->displays()->exists()
-            && $this->latestAnswer(OnboardingQuestion::PREVIOUS_SOLUTION) === null
-            && ! Funnel::reached(FunnelStep::PROFILE_CARD_DISMISSED, $this);
     }
 
     /**
@@ -555,7 +538,7 @@ class Workspace extends Model
     {
         if (config('settings.is_self_hosted')) {
             // Faithful port of the old per-user rule: a PERSONAL usage type is exempt from
-            // the soft limit, and an instance licence covers everyone.
+            // the soft limit, and an instance license covers everyone.
             return InstanceService::hasValidLicense()
                 || $this->owners()->where('usage_type', UsageType::PERSONAL->value)->exists();
         }

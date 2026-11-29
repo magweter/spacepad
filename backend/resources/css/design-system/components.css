@@ -18,6 +18,12 @@
 .sp-btn-ghost { background: transparent; color: var(--text-2); }
 .sp-btn-ghost:hover { background: var(--surface-raised); }
 .sp-btn-danger { background: transparent; color: var(--status-reserved-text); border-color: var(--border); }
+/* Outlined in the info blue: the inline actions that change a display (Edit, Customize). */
+.sp-btn-info { background: var(--surface); color: var(--info); border-color: var(--info-border); }
+.sp-btn-info:hover { background: var(--info-bg); border-color: var(--info); }
+/* Violet: Customize, next to the blue Edit, so the two never look alike. */
+.sp-btn-violet { background: var(--surface); color: var(--violet); border-color: var(--violet-border); }
+.sp-btn-violet:hover { background: var(--violet-bg); border-color: var(--violet); }
 .sp-btn-icon { display: inline-flex; width: 16px; height: 16px; }
 .sp-btn-icon svg { width: 16px; height: 16px; }
 

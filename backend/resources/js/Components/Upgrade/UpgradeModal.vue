@@ -13,7 +13,7 @@ const page = usePage();
 const upgrade = computed(() => page.props.upgrade);
 
 const features = [
-    { key: 'displays', label: 'Every room', caption: 'A display next to every meeting room. The free plan shows one; Pro has no limit.' },
+    { key: 'displays', label: 'Multiple displays', caption: 'A display next to every meeting room. The free plan shows one; Pro has no limit.' },
     { key: 'configure', label: 'Your own look', caption: 'Your background, logo, texts and buttons, with check-in and booking at the door.' },
     { key: 'boards', label: 'Boards', caption: 'Every room on the lobby TV, grouped per floor, shared with a public link.' },
     { key: 'profiles', label: 'Profiles', caption: 'Set up the look and rules once and every linked display follows.' },
@@ -78,14 +78,14 @@ const trialLabel = computed(() => (upgrade.value?.trial ? 'Start 14-day free tri
                 <div class="flex flex-col gap-1">
                     <span class="self-start rounded-md border border-info-border bg-info-bg px-1.5 py-px text-[11px] font-semibold text-info">Pro</span>
                     <h3 class="font-display text-xl font-bold tracking-tight">{{ upgrade.selfHosted ? 'Pro on your own server' : upgrade.trial ? 'Try 14 days for free' : 'Pro' }}</h3>
-                    <p class="text-[13px] text-muted">{{ upgrade.selfHosted ? 'Unlocked with a licence key.' : 'Billed per display, never per user. Cancel any time.' }}</p>
+                    <p class="text-[13px] text-muted">{{ upgrade.selfHosted ? 'Unlocked with a license key.' : 'Billed per display, never per user. Cancel any time.' }}</p>
                 </div>
                 <ul class="flex flex-1 flex-col gap-2 text-[13px]">
                     <li v-for="item in pro" :key="item" class="flex items-start gap-2">
                         <span class="mt-0.5 flex h-4 w-4 flex-none items-center justify-center rounded-full bg-info-bg text-info"><Icon name="check" :size="10" :stroke="3" /></span>{{ item }}
                     </li>
                 </ul>
-                <a v-if="upgrade.selfHosted" :href="upgrade.urls.billing" class="sp-btn sp-btn-primary sp-btn-md justify-center">Enter licence key</a>
+                <a v-if="upgrade.selfHosted" :href="upgrade.urls.billing" class="sp-btn sp-btn-primary sp-btn-md justify-center">Enter license key</a>
                 <form v-else-if="upgrade.canManage" method="POST" :action="upgrade.urls.checkout">
                     <input type="hidden" name="_token" :value="csrf()">
                     <button type="submit" class="sp-btn sp-btn-primary sp-btn-md w-full justify-center">{{ trialLabel }}</button>

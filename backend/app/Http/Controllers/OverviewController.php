@@ -5,19 +5,14 @@ namespace App\Http\Controllers;
 use App\Enums\AccountStatus;
 use App\Enums\CancellationReason;
 use App\Enums\DisplayStatus;
-use App\Enums\FunnelStep;
 use App\Enums\GoogleBookingMethod;
-use App\Enums\OnboardingQuestion;
 use App\Enums\PermissionType;
-use App\Enums\PreviousSolution;
-use App\Enums\RoomsEstimate;
 use App\Models\CalDAVAccount;
 use App\Models\Device;
 use App\Models\Display;
 use App\Models\GoogleAccount;
 use App\Models\OutlookAccount;
 use App\Models\Workspace;
-use App\Services\Funnel;
 use App\Services\FunnelTracking;
 use App\Support\PortalEvents;
 use App\Support\PortalRooms;
@@ -77,11 +72,6 @@ class OverviewController extends Controller
             FunnelTracking::devicePaired($workspace);
         }
 
-        $askProfile = $workspace->shouldAskProfile($user);
-        if ($askProfile) {
-            Funnel::recordOnce(FunnelStep::PROFILE_CARD_SHOWN, $workspace, $user);
-        }
-
         $cancellation = $user->can('manageBilling', $workspace) ? $workspace->pendingCancellationFeedback() : null;
 
         return Inertia::render('Overview/Index', [
@@ -101,13 +91,6 @@ class OverviewController extends Controller
             'boards' => $hasPro ? $this->boards($workspace) : null,
             'profiles' => $hasPro ? $this->profiles($workspace) : null,
             'connectCode' => $displays->isNotEmpty() ? $workspace->getConnectCode($user) : null,
-            'profileCard' => $askProfile ? [
-                'firstDisplay' => $displays->count() === 1,
-                'rooms' => $workspace->latestAnswer(OnboardingQuestion::ROOMS)?->value,
-                'roomOptions' => collect(RoomsEstimate::cases())->map(fn ($o) => ['value' => $o->value, 'label' => $o->label()])->all(),
-                'solutionOptions' => collect(PreviousSolution::cases())->map(fn ($o) => ['value' => $o->value, 'label' => $o->label()])->all(),
-                'urls' => ['update' => route('workspace.profile.update'), 'dismiss' => route('workspace.profile.dismiss')],
-            ] : null,
             'cancellation' => $cancellation ? [
                 'reasons' => collect(CancellationReason::cases())->map(fn ($r) => ['value' => $r->value, 'label' => $r->label(), 'prompt' => $r->detailsPrompt()])->all(),
                 'urls' => [

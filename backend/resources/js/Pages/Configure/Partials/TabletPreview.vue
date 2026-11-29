@@ -101,7 +101,6 @@ const radius = computed(() => (isGlass.value ? 'rounded-[7px]' : 'rounded-[10px]
     <div class="flex flex-col gap-3.5">
         <div class="flex flex-wrap items-center gap-3">
             <h2 class="text-[15px] font-semibold">Live preview</h2>
-            <span class="text-xs text-muted">Example meeting, your settings</span>
             <span class="flex-1"></span>
             <Segmented :model-value="shown" :options="states" label="Room state in the preview" @update:model-value="state = $event" />
         </div>

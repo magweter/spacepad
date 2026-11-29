@@ -5,7 +5,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Record which workspace's licence count changed, not just who was told about it.
+ * Record which workspace's license count changed, not just who was told about it.
  *
  * Usage is charged per workspace, so that is the thing whose count moves. The user columns
  * stay: they say who to contact, which is the billing owner at the moment of detection.

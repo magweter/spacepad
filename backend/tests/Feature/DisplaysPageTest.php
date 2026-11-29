@@ -7,6 +7,7 @@ use App\Models\Display;
 use App\Models\DisplayProfile;
 use App\Models\Event;
 use App\Models\User;
+use App\Support\PortalEvents;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -63,6 +64,43 @@ test('a tablet that has been quiet for a while counts as offline', function () {
 
     $this->actingAs($user)->get(route('displays.index'))
         ->assertInertia(fn (Assert $page) => $page->where('displays.0.devices.0.online', false)->where('displays.0.hasData', false));
+});
+
+test('a calendar that could not be read shows the same on the Displays page as on the overview', function () {
+    $user = User::factory()->active()->create();
+    $display = displaysPageDisplay($user);
+    PortalEvents::markFailed($display);
+
+    $this->actingAs($user)->get(route('displays.index'))
+        ->assertInertia(fn (Assert $page) => $page->where('displays.0.hasData', false)->where('displays.0.error', 'the calendar could not be read'));
+    $this->actingAs($user)->get(route('dashboard'))
+        ->assertInertia(fn (Assert $page) => $page->where('rooms.0.error', 'the calendar could not be read'));
+});
+
+test('display actions return to the page they came from', function () {
+    $user = User::factory()->active()->unlimited()->create();
+    $display = displaysPageDisplay($user, ['status' => DisplayStatus::ACTIVE]);
+    $other = displaysPageDisplay($user);
+
+    // From the overview: back to the overview.
+    $this->actingAs($user)->from(route('dashboard'))
+        ->patch(route('displays.updateStatus', $display), ['status' => 'deactivated'])
+        ->assertRedirect(route('dashboard'));
+
+    // From the Displays page with a details window open: back there, window and all.
+    $this->actingAs($user)->from(route('displays.index', ['display' => $display->id]))
+        ->patch(route('displays.updateStatus', $display), ['status' => 'active'])
+        ->assertRedirect(route('displays.index', ['display' => $display->id]));
+
+    // A delete drops the window of the display that is gone.
+    $this->actingAs($user)->from(route('displays.index', ['display' => $other->id]))
+        ->delete(route('displays.delete', $other))
+        ->assertRedirect(route('displays.index'));
+
+    // Never to another site.
+    $this->actingAs($user)->from('https://example.com/elsewhere')
+        ->patch(route('displays.updateStatus', $display), ['status' => 'deactivated'])
+        ->assertRedirect(route('displays.index', ['display' => $display->id]));
 });
 
 test('with no displays the page shows the empty state and links to the first display setup', function () {
@@ -156,4 +194,36 @@ test('someone outside the workspace cannot change or delete a display', function
     $this->actingAs($outsider)->delete(route('displays.delete', $display))->assertForbidden();
 
     expect($display->fresh()->status)->toBe(DisplayStatus::ACTIVE);
+});
+
+test('the details window on the overview gets one display as the Displays page shows it', function () {
+    $user = User::factory()->active()->create();
+    $display = displaysPageDisplay($user, ['name' => 'Boardroom']);
+
+    $this->actingAs($user)->getJson(route('displays.details', $display))
+        ->assertOk()
+        ->assertJsonPath('display.id', $display->id)
+        ->assertJsonPath('display.name', 'Boardroom')
+        ->assertJsonStructure(['display' => ['urls' => ['configure', 'status', 'delete']], 'connectCode', 'urls' => ['pairing', 'calendars']]);
+
+    // Another workspace's display is not found.
+    $this->actingAs(User::factory()->active()->create())->getJson(route('displays.details', $display))->assertNotFound();
+});
+
+test('editing the basics of a display is free and returns to where it was edited', function () {
+    $user = User::factory()->active()->create();
+    $user->primaryWorkspace()->update(['is_unlimited' => false]);
+    expect($user->primaryWorkspace()->fresh()->hasPro())->toBeFalse();
+    $display = displaysPageDisplay($user, ['name' => 'Old name', 'display_name' => 'Old room']);
+
+    $this->actingAs($user)->get(route('displays.index'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('displays.0.edit.name', 'Old name')
+            ->where('displays.0.edit.url', route('displays.update', $display)));
+
+    $this->actingAs($user)->from(route('displays.index'))
+        ->put(route('displays.update', $display), ['name' => 'Boardroom display', 'display_name' => 'Boardroom', 'location' => 'Floor 2', 'capacity' => 8])
+        ->assertRedirect(route('displays.index'));
+
+    expect($display->fresh())->name->toBe('Boardroom display')->display_name->toBe('Boardroom')->location->toBe('Floor 2')->capacity->toBe(8);
 });

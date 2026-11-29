@@ -16,8 +16,8 @@ const props = defineProps({
 const emit = defineEmits(['day', 'changed']);
 
 const view = useRememberedRef('overview.rooms.view', 'timeline', ['timeline', 'cards']);
-const rail = { free: 'bg-available', busy: 'bg-reserved', checkin: 'bg-checkin', offline: 'bg-offline' };
-const rule = { free: 'sp-card-rule-available', busy: 'sp-card-rule-reserved', checkin: 'sp-card-rule-checkin', offline: 'sp-card-rule-offline' };
+const rail = { free: 'bg-available', busy: 'bg-reserved', checkin: 'bg-checkin', attention: 'bg-checkin', offline: 'bg-offline' };
+const rule = { free: 'sp-card-rule-available', busy: 'sp-card-rule-reserved', checkin: 'sp-card-rule-checkin', attention: 'sp-card-rule-checkin', offline: 'sp-card-rule-offline' };
 // Calendar blocks: a light fill with a coloured edge, so the title stays readable in every state.
 const block = {
     past: 'border-offline bg-surface-raised text-muted',
@@ -104,7 +104,8 @@ function done(message) {
 
 <template>
     <section aria-label="Live room status" class="flex flex-col gap-3.5">
-        <div class="flex flex-wrap items-center gap-3">
+        <!-- No displays yet: no day to show or switch, only the empty state below. -->
+        <div v-if="rooms.length" class="flex flex-wrap items-center gap-3">
             <h2 class="font-display text-base font-bold tracking-tight">{{ view === 'timeline' ? heading : 'Right now' }}</h2>
             <div v-if="rooms.length && view === 'timeline'" class="flex items-center gap-1">
                 <button type="button" aria-label="Previous day" class="grid h-7 w-7 place-items-center rounded-md border border-line bg-surface text-ink-3 hover:bg-surface-raised" @click="step(-1)">
@@ -131,8 +132,12 @@ function done(message) {
             </div>
         </div>
 
-        <EmptyState v-if="!rooms.length" title="No displays yet">Set up a display and its room shows up here, live.
-            <template #actions><Button :href="urls.newDisplay" external>Set up a display</Button></template>
+        <!-- The same empty state as on the Displays, Boards and Profiles pages. -->
+        <EmptyState v-if="!rooms.length" title="No displays yet">
+            Live view shows every room at once, with which rooms are free, which are in use and what is booked today. Rooms appear here as soon as you set up a display.
+            <template #actions>
+                <Button :href="urls.newDisplay" external><template #icon><Icon name="plus" :size="16" :stroke="2.5" /></template>Set up your first display</Button>
+            </template>
         </EmptyState>
 
         <!-- Timeline as a day calendar: an hour grid per room, each meeting a block that opens its details. -->

@@ -110,6 +110,78 @@ class ProfilesController extends Controller
     }
 
     /**
+     * Turn a display's settings into a new profile, and let the display follow it.
+     *
+     * The profile gets the display's resolved values (its own, else its current profile's, else the
+     * defaults), so the tablet looks and behaves exactly as before. Its images are copied, so the
+     * profile owns its files. The display's own values for those keys are then dropped: they equal the
+     * profile's now, and keeping them would mark every section as "own settings".
+     */
+    public function fromDisplay(Request $request, Display $display): RedirectResponse
+    {
+        $user = $request->user();
+        $this->authorize('update', $display);
+        $this->authorize('create', DisplayProfile::class);
+
+        $workspace = $display->workspace;
+        abort_unless($workspace && $user->hasProForWorkspace($workspace), 403, 'Profiles is a Pro feature. Please upgrade to access this feature.');
+
+        $data = $request->validate(['name' => ['required', 'string', 'max:255']], [
+            'name.required' => 'Give the profile a name.',
+        ]);
+
+        $display->load('settings', 'profile.settings');
+
+        $profile = DisplayProfile::create([
+            'workspace_id' => $workspace->id,
+            'user_id' => $user->id,
+            'name' => $data['name'],
+        ]);
+
+        $types = DisplaySettingSections::allProfileKeys();
+        $advertisement = $user->hasAdvertisementFeature($workspace);
+
+        foreach (DisplaySettingsForm::displayValues($display) as $key => $value) {
+            if (! isset($types[$key]) || ($value === '' || $value === null)) {
+                continue;
+            }
+            if (str_starts_with($key, 'advertisement_') && ! $advertisement) {
+                continue;
+            }
+            ProfileSettings::set($profile, $key, $value, $types[$key]);
+        }
+
+        // An image the profile could not take over stays the display's own, so nothing disappears.
+        $keep = [];
+        $images = ['logo' => 'logo', 'background_image' => 'background', 'advertisement_image' => 'advertisement'];
+        foreach ($images as $key => $type) {
+            $path = DisplaySettings::getSetting($display, $key);
+            $copy = $path && ($key !== 'advertisement_image' || $advertisement)
+                ? $this->imageService->copyImageToProfile($path, $profile, $type) : null;
+
+            if ($copy) {
+                // The display's own file is left in place: after a profile was deleted, several
+                // displays can hold the same path, and removing it here would strip it from them.
+                ProfileSettings::set($profile, $key, $copy, 'string');
+            } elseif (($own = DisplaySettings::getOwnSetting($display, $key)) !== null) {
+                $keep[$key] = $own;
+            }
+        }
+
+        foreach (array_keys(DisplaySettingSections::all()) as $section) {
+            DisplaySettings::resetSection($display, $section);
+        }
+        foreach ($keep as $key => $path) {
+            DisplaySettings::setSetting($display, $key, $path, 'string');
+        }
+
+        $display->update(['display_profile_id' => $profile->id]);
+        $display->touch();
+
+        return back()->with('success', "Profile {$profile->name} created. This display follows it now; link more displays to it from the Displays page.");
+    }
+
+    /**
      * Show the form for editing the specified profile.
      */
     public function edit(Request $request, DisplayProfile $profile): Response
@@ -177,7 +249,7 @@ class ProfilesController extends Controller
     private function form(Request $request, Workspace $workspace, ?DisplayProfile $profile): Response
     {
         $user = $request->user();
-        $advertisement = $user->hasAdvertisementFeature();
+        $advertisement = $user->hasAdvertisementFeature($workspace);
         $linked = $profile ? $profile->displays()->with('settings')->orderBy('name')->get() : collect();
 
         return Inertia::render('Profiles/Edit', [
@@ -291,7 +363,7 @@ class ProfilesController extends Controller
             $this->imageService->removeProfileImageFile($profile, 'advertisement_image');
             ProfileSettings::delete($profile, 'advertisement_image');
         } elseif ($request->hasFile('advertisement_image')) {
-            if (! auth()->user()->hasAdvertisementFeature()) {
+            if (! auth()->user()->hasAdvertisementFeature($profile->workspace)) {
                 abort(403, 'Advertisement feature is not enabled for your account.');
             }
             $path = $this->imageService->storeProfileImageFile($request->file('advertisement_image'), $profile, 'advertisement');
@@ -382,7 +454,7 @@ class ProfilesController extends Controller
         $this->applyImages($profile, $request);
 
         // Advertisement timing is gated behind the advertisement feature (mirrors display settings).
-        if (auth()->user()->hasAdvertisementFeature()) {
+        if (auth()->user()->hasAdvertisementFeature($profile->workspace)) {
             if ($request->filled('advertisement_interval')) {
                 ProfileSettings::set($profile, 'advertisement_interval', (int) $request->input('advertisement_interval'), 'integer');
             }

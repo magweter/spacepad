@@ -43,6 +43,10 @@
   --info: #1D4ED8;
   --info-bg: #EFF6FF;
   --info-border: #93C5FD;
+  /* Second action colour, so two kinds of action in one row never share a colour. */
+  --violet: #6D28D9;
+  --violet-bg: #F5F3FF;
+  --violet-border: #C4B5FD;
   --scrim: rgba(15, 23, 42, 0.6);
   --glass: rgba(15, 23, 42, 0.05);
   --glass-border: rgba(15, 23, 42, 0.14);
@@ -99,6 +103,9 @@
   --info: #60A5FA;
   --info-bg: #172554;
   --info-border: #1E40AF;
+  --violet: #A78BFA;
+  --violet-bg: #2E1065;
+  --violet-border: #5B21B6;
   --scrim: rgba(2, 6, 23, 0.7);
   --glass: rgba(255, 255, 255, 0.10);
   --glass-border: rgba(255, 255, 255, 0.22);

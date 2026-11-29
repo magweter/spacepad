@@ -9,14 +9,13 @@ import Button from '../../DesignSystem/Button.vue';
 import Card from '../../DesignSystem/Card.vue';
 import EmptyState from '../../DesignSystem/EmptyState.vue';
 import SourceCard from './Partials/SourceCard.vue';
-import RoomCalendars from './Partials/RoomCalendars.vue';
 import ConnectModal from './Partials/ConnectModal.vue';
 import BookingMethodModal from './Partials/BookingMethodModal.vue';
 import ServiceAccountModal from './Partials/ServiceAccountModal.vue';
 import AdminConsentModal from './Partials/AdminConsentModal.vue';
 
 const props = defineProps({
-    shell: Object, accounts: Array, calendars: Array, notices: Array,
+    shell: Object, accounts: Array, notices: Array,
     openModal: Object, adminConsent: Object, urls: Object,
 });
 
@@ -25,12 +24,13 @@ const modal = ref(null);
 const close = () => { modal.value = null; };
 const account = computed(() => props.accounts.find((a) => String(a.id) === String(modal.value?.accountId)) ?? null);
 
-const connect = (provider = null, permission = 'write') => { modal.value = { type: 'connect', provider, permission }; };
+const connect = (provider = null, permission = 'write', reconnect = null) => { modal.value = { type: 'connect', provider, permission, reconnect }; };
 const open = (type, accountId = null) => {
-    // Signing in again is connecting the same provider with the same permission.
+    // Signing in again: the same provider and permission, for this account (the server updates
+    // it instead of connecting a new one).
     if (type === 'reconnect') {
         const a = props.accounts.find((x) => String(x.id) === String(accountId));
-        if (a) connect(a.provider, a.permission || 'write');
+        if (a) connect(a.provider, a.permission || 'write', a);
         return;
     }
     modal.value = { type, accountId };
@@ -46,7 +46,7 @@ watch(() => props.adminConsent, (value) => { if (value) modal.value = { type: 'a
 <template>
     <Head title="Calendars" />
 
-    <PortalShell :shell="shell" title="Calendars">
+    <PortalShell :shell="shell" title="Calendars" subtitle="The calendar accounts your displays read their rooms from. Connect Microsoft 365, Google Workspace or a CalDAV server once; every display in this workspace can use it.">
         <div class="flex flex-col gap-6 px-6 pt-6 pb-10 md:px-10">
 
             <AttentionList v-if="notices.length">
@@ -72,14 +72,12 @@ watch(() => props.adminConsent, (value) => { if (value) modal.value = { type: 'a
                     <SourceCard v-for="a in accounts" :key="`${a.provider}-${a.id}`" :account="a"
                                 @booking-method="open(a.provider === 'google' ? 'google-booking-method' : 'microsoft-booking-method', a.id)"
                                 @service-account="open('service-account', a.id)"
-                                @reconnect="connect(a.provider, a.permission || 'write')" />
+                                @reconnect="connect(a.provider, a.permission || 'write', a)" />
                 </section>
-
-                <RoomCalendars :calendars="calendars" :new-display-url="urls.newDisplay" />
             </template>
         </div>
 
-        <ConnectModal :open="modal?.type === 'connect'" :provider="modal?.provider" :permission="modal?.permission" :urls="urls" @close="close" />
+        <ConnectModal :open="modal?.type === 'connect'" :provider="modal?.provider" :permission="modal?.permission" :reconnect="modal?.reconnect" :urls="urls" @close="close" />
         <BookingMethodModal :open="modal?.type === 'google-booking-method' || modal?.type === 'microsoft-booking-method'"
                             :provider="modal?.type === 'google-booking-method' ? 'google' : 'microsoft'" :account="account" :urls="urls" @close="close" />
         <ServiceAccountModal :open="modal?.type === 'service-account'" :account="account" :url="urls.serviceAccount" @close="close" />

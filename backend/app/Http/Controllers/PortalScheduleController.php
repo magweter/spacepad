@@ -91,7 +91,7 @@ class PortalScheduleController extends Controller
         ]);
 
         // Like the tablet: without "allow future bookings" a room only takes a booking that starts now.
-        if (! PortalSchedule::actions($display)['bookAhead'] && Carbon::parse($data['start'])->gt(now()->addMinutes(self::BOOK_NOW_MINUTES))) {
+        if (! PortalSchedule::actions($display, $request->user())['bookAhead'] && Carbon::parse($data['start'])->gt(now()->addMinutes(self::BOOK_NOW_MINUTES))) {
             return response()->json(['message' => 'This room only takes bookings that start now. Booking ahead is switched off in its settings.'], 422);
         }
 
@@ -141,7 +141,7 @@ class PortalScheduleController extends Controller
     {
         abort_unless($display->workspace?->hasMember($request->user()), 404);
 
-        $allowed = PortalSchedule::actions($display)[$action];
+        $allowed = PortalSchedule::actions($display, $request->user())[$action];
         abort_if($allowed === false || $allowed === 'none', 403, match ($action) {
             'book' => 'Booking is not available for this room.',
             'extend' => 'Extending meetings is switched off for this room.',

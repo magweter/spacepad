@@ -34,6 +34,14 @@ function scheduleRoom(?User $user = null, bool $pro = true): array
     return [$user, $display->fresh()];
 }
 
+function scheduleMember(Display $display): User
+{
+    $member = User::factory()->active()->create();
+    WorkspaceMember::create(['workspace_id' => $display->workspace_id, 'user_id' => $member->id, 'role' => WorkspaceRole::MEMBER]);
+
+    return $member;
+}
+
 test('another day is fetched from the calendars for the local day asked for', function () {
     [$user, $display] = scheduleRoom();
     $this->mock(EventService::class)->shouldReceive('getEventsForDisplay')->once()
@@ -100,10 +108,10 @@ test('the portal follows the room rules the tablet follows', function () {
     [$user, $display] = scheduleRoom(pro: false);
     $this->actingAs($user)->postJson(route('schedule.book', $display), $book($display))->assertForbidden();
 
-    // Booking switched off.
+    // Booking switched off: a member cannot book (an owner can, see below).
     [$user, $display] = scheduleRoom();
     DisplaySettings::setBookingEnabled($display, false);
-    $this->actingAs($user)->postJson(route('schedule.book', $display), $book($display))->assertForbidden();
+    $this->actingAs(scheduleMember($display))->postJson(route('schedule.book', $display), $book($display))->assertForbidden();
 
     // Extending and cancelling switched off.
     DisplaySettings::setExtendEnabled($display, false);
@@ -117,8 +125,9 @@ test('the portal follows the room rules the tablet follows', function () {
     $this->actingAs($user)->postJson(route('schedule.check-in', [$display, 'abc']))->assertForbidden();
 });
 
-test('without booking ahead a room only takes a booking that starts now', function () {
-    [$user, $display] = scheduleRoom();
+test('without booking ahead a room only takes a booking that starts now, for a member', function () {
+    [, $display] = scheduleRoom();
+    $user = scheduleMember($display);
     DisplaySettings::setFutureBookingEnabled($display, false);
     $mock = $this->mock(EventService::class);
     $mock->shouldReceive('bookRoom')->once()->andReturn(new Event);
@@ -224,4 +233,24 @@ test('the overview sends "Book a room" to live view, which opens the booking win
 
     $this->actingAs($user)->get(route('live.index', ['book' => 1]))
         ->assertInertia(fn ($page) => $page->where('book', true));
+});
+
+test('an owner can always book from the portal; a member follows the booking setting', function () {
+    [$owner, $display] = scheduleRoom();
+    DisplaySettings::setBookingEnabled($display, false);
+    $display = $display->fresh();
+    $this->mock(EventService::class)->shouldReceive('bookRoom')->once()->andReturn(new Event(['summary' => 'Reserved']));
+
+    $member = User::factory()->active()->create();
+    WorkspaceMember::create(['workspace_id' => $display->workspace_id, 'user_id' => $member->id, 'role' => WorkspaceRole::MEMBER]);
+
+    expect(PortalSchedule::actions($display, $owner)['book'])->toBeTrue()
+        ->and(PortalSchedule::actions($display, $owner)['bookAhead'])->toBeTrue()
+        ->and(PortalSchedule::actions($display, $member)['book'])->toBeFalse();
+
+    // The member is refused by the server too; the owner gets past the check (on to the calendar).
+    $this->actingAs($member)->postJson(route('schedule.book', $display), ['start' => now()->toIso8601String(), 'end' => now()->addHour()->toIso8601String()])
+        ->assertForbidden();
+    $this->actingAs($owner)->postJson(route('schedule.book', $display), ['start' => now()->addDay()->toIso8601String(), 'end' => now()->addDay()->addHour()->toIso8601String()])
+        ->assertSuccessful();
 });

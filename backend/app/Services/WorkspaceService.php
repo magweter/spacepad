@@ -95,7 +95,7 @@ class WorkspaceService
      * Model events are off for the duration. Without that, deleting the displays one by
      * one would walk the workspace's usage counters down to zero a tick at a time and
      * announce every step, so a workspace being deleted would queue a stream of
-     * subscription resizes and "licence decreased" audit rows against a row that is about
+     * subscription resizes and "license decreased" audit rows against a row that is about
      * to disappear. Nothing here needs an observer: the workspace goes with it.
      */
     public function purge(Workspace $workspace): void

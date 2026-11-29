@@ -98,7 +98,7 @@ class BillingPageController extends Controller
             // We invoice a manually billed workspace ourselves and an unlimited one is not
             // charged at all, so neither has a subscription to open or buy.
             (bool) $workspace->is_manually_billed => 'manual',
-            // Cloud only: on a self-hosted instance Pro comes from an instance licence.
+            // Cloud only: on a self-hosted instance Pro comes from an instance license.
             $workspace->is_unlimited && ! $selfHosted => 'unlimited',
             $workspace->hasPro() => $workspace->hasBillingPortal() ? 'portal' : 'modal',
             ! $selfHosted => 'checkout',

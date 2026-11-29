@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\GoogleBookingMethod;
 use App\Enums\PermissionType;
+use App\Exceptions\CalendarAccountMismatch;
 use App\Http\Controllers\Concerns\VerifiesOAuthState;
 use App\Models\GoogleAccount;
 use App\Services\FunnelTracking;
@@ -57,7 +58,17 @@ class GoogleAccountsController extends Controller
     {
         $request->validate([
             'permission_type' => ['required', new Enum(PermissionType::class)],
+            'reconnect' => ['nullable', 'string'],
         ]);
+
+        // Signing in again for one account: remember which, so the callback updates that account
+        // (in its own workspace) instead of connecting a new one.
+        session()->forget('google_reconnect');
+        if ($request->filled('reconnect')) {
+            $account = GoogleAccount::findOrFail($request->input('reconnect'));
+            $this->authorize('update', $account);
+            session(['google_reconnect' => $account->id]);
+        }
 
         $permissionType = PermissionType::from($request->permission_type);
 
@@ -153,7 +164,7 @@ class GoogleAccountsController extends Controller
         }
 
         if (! $this->stateMatchesSession('google_oauth_state')) {
-            session()->forget('google_permission_type');
+            session()->forget(['google_permission_type', 'google_reconnect']);
             session()->forget('google_booking_method');
 
             return redirect()->route('calendars.index')->with('error', 'The Google sign-in could not be verified. Please try connecting again.');
@@ -166,15 +177,24 @@ class GoogleAccountsController extends Controller
         session()->forget('google_permission_type');
         session()->forget('google_booking_method');
 
-        $workspace = auth()->user()->getSelectedWorkspace();
+        $reconnect = ($id = session()->pull('google_reconnect')) ? GoogleAccount::find($id) : null;
+        if ($reconnect && auth()->user()->cannot('update', $reconnect)) {
+            $reconnect = null;
+        }
+        $workspace = $reconnect?->workspace ?? auth()->user()->getSelectedWorkspace();
 
         // Don't set booking_method initially - will be set based on account type
-        $googleAccount = $this->googleService->authenticateGoogleAccount(
-            $authCode,
-            $permissionType,
-            null,
-            $workspace,
-        );
+        try {
+            $googleAccount = $this->googleService->authenticateGoogleAccount(
+                $authCode,
+                $permissionType,
+                null,
+                $workspace,
+                $reconnect,
+            );
+        } catch (CalendarAccountMismatch $e) {
+            return redirect()->route('calendars.index')->with('error', $e->getMessage());
+        }
 
         FunnelTracking::calendarConnected($workspace, $googleAccount->wasRecentlyCreated);
 

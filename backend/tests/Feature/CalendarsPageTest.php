@@ -63,7 +63,7 @@ test('the page lists the accounts of the workspace with their access and booking
             ->where('adminConsent', null));
 });
 
-test('an account in use by a display cannot be disconnected, and its room calendar is listed', function () {
+test('an account in use by a display cannot be disconnected, and its room calendars are listed on its card', function () {
     $user = calendarsUser();
     $account = OutlookAccount::where('user_id', $user->id)->first();
     $calendar = Calendar::factory()->create(['user_id' => $user->id, 'workspace_id' => $user->primaryWorkspace()->id, 'outlook_account_id' => $account->id]);
@@ -77,10 +77,11 @@ test('an account in use by a display cannot be disconnected, and its room calend
             ->where('accounts.0.displays', 1)
             ->where('accounts.1.id', $spare->id)
             ->where('accounts.1.canDelete', true)
-            ->where('calendars.0.name', 'Boardroom')
-            ->where('calendars.0.email', 'boardroom@acme.test')
-            ->where('calendars.0.source', 'Microsoft 365')
-            ->where('calendars.0.displays.0.name', 'Boardroom display'));
+            ->where('accounts.0.calendarList.0.name', 'Boardroom')
+            ->where('accounts.0.calendarList.0.email', 'boardroom@acme.test')
+            ->where('accounts.0.calendarList.0.displays.0.name', 'Boardroom display')
+            ->where('accounts.1.calendarList', [])
+            ->missing('calendars'));
 });
 
 test('accounts that still need a booking method or a service account get a notice', function () {

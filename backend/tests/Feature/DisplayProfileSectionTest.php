@@ -268,8 +268,15 @@ test('the configuration screen shows a badge per section', function () {
             ->where('values.font_family', 'Lato'));
 });
 
-test('the advertisement section is offered to accounts with the feature', function () {
+test('the advertisement section is only offered in a workspace that has it switched on', function () {
+    // The old flag on the person no longer shows it: advertisement belongs to a workspace.
     $this->user->featureFlags()->updateOrCreate([], ['advertisement' => true]);
+
+    $this->actingAs($this->user->fresh())
+        ->get(route('displays.configure', $this->display))
+        ->assertInertia(fn (Assert $page) => $page->missing('sections.advertisement'));
+
+    $this->display->workspace->update(['advertisement_enabled' => true]);
 
     $this->actingAs($this->user->fresh())
         ->get(route('displays.configure', $this->display))

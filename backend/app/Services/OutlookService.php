@@ -130,7 +130,15 @@ class OutlookService
      *
      * @throws Exception
      */
-    public function authenticateOutlookAccount(string $authCode, string|PermissionType $permissionType = PermissionType::READ, ?Workspace $workspace = null): OutlookAccount
+    /**
+     * Exchange the sign-in code and save the account. Signing in again ($reconnect) updates that
+     * account and only accepts the same Microsoft account. Otherwise the same Microsoft account in
+     * the same workspace is one account, whoever of its members connects it: it is updated, never
+     * added a second time.
+     *
+     * @throws \App\Exceptions\CalendarAccountMismatch
+     */
+    public function authenticateOutlookAccount(string $authCode, string|PermissionType $permissionType = PermissionType::READ, ?Workspace $workspace = null, ?OutlookAccount $reconnect = null): OutlookAccount
     {
         $oauthTokenEndpoint = "https://login.microsoftonline.com/{$this->tenantId}/oauth2/v2.0/token";
 
@@ -170,17 +178,24 @@ class OutlookService
         // and such rows are invisible to every workspace-scoped query and policy.
         $workspaceId = ($workspace ?? auth()->user()->getSelectedWorkspace())?->id;
 
+        $email = $user['mail'] ?? $user['userPrincipalName'];
+
+        if ($reconnect && $reconnect->outlook_id !== $user['id']) {
+            throw \App\Exceptions\CalendarAccountMismatch::for($reconnect->email, $email);
+        }
+
+        $account = $reconnect ?? OutlookAccount::query()
+            ->where('outlook_id', $user['id'])
+            ->where('workspace_id', $workspaceId)
+            ->oldest()
+            ->first();
+
+        $account ??= new OutlookAccount(['user_id' => auth()->id(), 'workspace_id' => $workspaceId]);
+
         // Save the Outlook account and tokens
-        return OutlookAccount::updateOrCreate(
-            [
-                'user_id' => auth()->id(),
+        $account->fill([
                 'outlook_id' => $user['id'],
-                'workspace_id' => $workspaceId,
-            ],
-            [
-                'user_id' => auth()->id(),
-                'workspace_id' => $workspaceId,
-                'email' => $user['mail'] ?? $user['userPrincipalName'],
+                'email' => $email,
                 'name' => $user['displayName'],
                 'tenant_id' => $tenantId,
                 'permission_type' => $permissionType->value,
@@ -188,8 +203,9 @@ class OutlookService
                 'refresh_token' => $tokenData['refresh_token'] ?? null,
                 'token_expires_at' => now()->addSeconds($tokenData['expires_in']),
                 'status' => AccountStatus::CONNECTED,
-            ]
-        );
+        ])->save();
+
+        return $account;
     }
 
     public function getTenantId(string $token): ?string

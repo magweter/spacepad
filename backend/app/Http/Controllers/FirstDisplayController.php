@@ -60,6 +60,7 @@ class FirstDisplayController extends Controller
             'accounts' => $accounts,
             'display' => $display ? ['id' => $display->id, 'name' => $display->display_name ?: $display->name] : null,
             'device' => $device ? ['name' => $device->name] : null,
+            'signedInDevice' => $display && ! $device ? $this->signedInDevice($workspace, $display)?->name : null,
             'connectCode' => $display ? $workspace->getConnectCode($user) : null,
             'canCreateDisplay' => ! $user->shouldUpgradeForCurrentWorkspace(),
             'urls' => [
@@ -143,8 +144,9 @@ class FirstDisplayController extends Controller
         $workspace = $this->currentWorkspace($request);
         $display = $this->display($request, $workspace);
         $device = $display ? $this->device($workspace, $display) : null;
+        $signedIn = $display && ! $device ? $this->signedInDevice($workspace, $display) : null;
 
-        return response()->json(['paired' => $device !== null, 'name' => $device?->name]);
+        return response()->json(['paired' => $device !== null, 'name' => $device?->name, 'signedIn' => $signedIn?->name]);
     }
 
     /**
@@ -222,12 +224,24 @@ class FirstDisplayController extends Controller
      */
     private function device(Workspace $workspace, Display $display): ?Device
     {
+        // Only a tablet that shows this display: one that is merely signed in has not picked it.
         return Device::query()
             ->where('workspace_id', $workspace->id)
-            // This display's own tablet, or one paired since the display was made that has not
-            // picked a room yet. A tablet that belongs to another display never counts.
-            ->where(fn ($query) => $query->where('display_id', $display->id)
-                ->orWhere(fn ($fresh) => $fresh->whereNull('display_id')->where('created_at', '>=', $display->created_at)))
+            ->where('display_id', $display->id)
+            ->latest()
+            ->first();
+    }
+
+    /**
+     * A tablet that entered the code since the display was made but has not picked a display on
+     * the tablet yet. The setup says so ("pick it on the tablet") instead of calling it connected.
+     */
+    private function signedInDevice(Workspace $workspace, Display $display): ?Device
+    {
+        return Device::query()
+            ->where('workspace_id', $workspace->id)
+            ->whereNull('display_id')
+            ->where('created_at', '>=', $display->created_at)
             ->latest()
             ->first();
     }
@@ -236,6 +250,17 @@ class FirstDisplayController extends Controller
      * @return array<int, array<string, mixed>>
      */
     private function accounts(Workspace $workspace): array
+    {
+        return self::accountsFor($workspace);
+    }
+
+    /**
+     * The calendar accounts connected in a workspace, newest first per provider. Also used by the
+     * Edit window of a display to switch its calendar.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function accountsFor(Workspace $workspace): array
     {
         $map = fn ($provider, $label) => fn ($account) => [
             'id' => $account->id,

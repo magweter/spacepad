@@ -41,12 +41,13 @@ export function useRoomDay(rooms, now, { day = null, fullDay = false } = {}) {
     const span = computed(() => at(range.value.to) - at(range.value.from));
     const percent = (date) => Math.min(100, Math.max(0, ((date - at(range.value.from)) / span.value) * 100));
 
+    // The room's state, from its calendar. Whether its tablet is online is a separate thing, shown
+    // with the devices: a room is free or in use whatever the tablet on its door is doing.
     function status(room) {
-        if (room.status === 'requires_pro') return { key: 'offline', label: 'Paused', detail: 'needs Pro' };
-        if (room.status === 'deactivated') return { key: 'offline', label: 'Deactivated', detail: '' };
-        if (room.device && !room.device.online) return { key: 'offline', label: 'Offline', detail: `last seen ${room.device.lastSeen}` };
-        if (room.error) return { key: 'offline', label: 'Not loaded', detail: room.error };
-        if (!room.hasData) return { key: 'offline', label: 'No data yet', detail: room.device ? 'waiting for the tablet' : 'no tablet paired' };
+        if (room.status === 'requires_pro') return { key: 'offline', label: 'Waiting for Pro', detail: 'the free plan has one active display' };
+        if (room.status === 'deactivated') return { key: 'offline', label: 'Paused', detail: '' };
+        if (room.error) return { key: 'attention', label: 'Not loaded', detail: room.error };
+        if (!room.hasData) return { key: 'offline', label: 'No data yet', detail: 'waiting for the calendar' };
         if (!isToday.value) {
             const n = room.bookings.length;
             return { key: 'free', label: n ? `${n} ${n === 1 ? 'booking' : 'bookings'}` : 'No bookings', detail: '', meeting: '' };

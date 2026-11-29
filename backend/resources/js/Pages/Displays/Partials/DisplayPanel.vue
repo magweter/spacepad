@@ -1,6 +1,6 @@
 <script setup>
-// The device view: one display's status, tablets, calendar, today and profile, sliding in from
-// the right. It works on the row data the list already has, so opening it costs no request.
+// The device view: one display's status, tablets, calendar, today and profile, in a modal. On the
+// Displays page it works on the row data the list already has; the overview loads that row first.
 import { computed, ref } from 'vue';
 import Button from '../../../DesignSystem/Button.vue';
 import Notice from '../../../DesignSystem/Notice.vue';
@@ -9,7 +9,7 @@ import Icon from '../../../Components/Icon.vue';
 import { openUpgrade } from '../../../Components/Upgrade/upgrade';
 
 const props = defineProps({ display: Object, hasPro: Boolean, connectCode: String, urls: Object, busy: Boolean });
-const emit = defineEmits(['close', 'toggle', 'makeActive', 'diagnose', 'remove']);
+const emit = defineEmits(['close', 'edit', 'toggle', 'makeActive', 'diagnose', 'remove']);
 
 const hm = (date) => date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 const code = computed(() => props.connectCode?.match(/.{1,3}/g)?.join(' '));
@@ -42,9 +42,12 @@ const heading = 'text-xs font-semibold tracking-[0.04em] text-muted uppercase';
 </script>
 
 <template>
-    <Transition enter-from-class="translate-x-full" leave-to-class="translate-x-full" enter-active-class="transition-transform duration-200 ease-out" leave-active-class="transition-transform duration-150 ease-in">
-        <aside v-if="display" aria-label="Display details"
-               class="fixed inset-y-0 right-0 z-40 flex w-[440px] max-w-full flex-col border-l border-line bg-surface text-ink shadow-[-16px_0_48px_rgba(15,23,42,0.12)]">
+    <Teleport to="body">
+        <Transition enter-from-class="opacity-0" leave-to-class="opacity-0" enter-active-class="transition-opacity duration-150" leave-active-class="transition-opacity duration-100">
+        <div v-if="display" class="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto px-4 pt-[8vh] pb-10">
+        <button type="button" aria-label="Close details" class="fixed inset-0 cursor-default bg-navy/45" @click="emit('close')"></button>
+        <div role="dialog" aria-modal="true" :aria-label="`Details of ${display.name}`"
+             class="relative flex max-h-[84vh] w-full max-w-[600px] flex-col overflow-hidden rounded-[14px] bg-surface text-ink shadow-2xl">
             <div class="flex items-start gap-3 border-b border-line px-6 pt-5 pb-4">
                 <div class="flex min-w-0 flex-1 flex-col gap-1">
                     <span v-if="display.calendar?.detail" class="truncate text-xs text-muted">{{ display.calendar.detail }}</span>
@@ -61,17 +64,19 @@ const heading = 'text-xs font-semibold tracking-[0.04em] text-muted uppercase';
 
             <!-- One main action, the others as a quiet group, delete apart on the right. -->
             <div class="flex items-center gap-2 border-b border-line px-6 py-3.5">
-                <a v-if="hasPro" :href="display.urls.configure"
-                   class="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-md whitespace-nowrap bg-navy px-3 text-[13px] font-semibold text-white hover:bg-navy-700">
-                    <Icon name="settings" :size="15" />Configure
+                <!-- The same two as on the display's row, with the same icons and colours: Edit (blue) (names,
+                     location, calendar; for everyone) and Customize (violet; look, behaviour; Pro). -->
+                <button type="button" class="sp-btn sp-btn-info h-9 flex-1 px-3 text-[13px] whitespace-nowrap" @click="emit('edit')">
+                    <Icon name="pencil" :size="15" />Edit
+                </button>
+                <a v-if="hasPro" :href="`${display.urls.configure}#display`" class="sp-btn sp-btn-violet h-9 flex-1 px-3 text-[13px] whitespace-nowrap">
+                    <Icon name="settings" :size="15" />Customize
                 </a>
-                <button v-else type="button" title="Configuring a display is part of Pro" @click="openUpgrade('configure')"
-                   class="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-md whitespace-nowrap border border-line bg-surface px-3 text-[13px] font-semibold text-ink-2 hover:border-navy hover:text-navy">
-                    <Icon name="settings" :size="15" />Configure
-                    <span class="rounded-md border border-info-border bg-info-bg px-1.5 py-px text-[11px] font-semibold text-info">Pro</span>
+                <button v-else type="button" title="Customizing a display is part of Pro" class="sp-btn sp-btn-violet h-9 flex-1 px-3 text-[13px] whitespace-nowrap" @click="openUpgrade('configure')">
+                    <Icon name="settings" :size="15" />Customize<span class="rounded-md border border-info-border bg-info-bg px-1.5 py-px text-[11px] font-semibold text-info">Pro</span>
                 </button>
 
-                <div class="inline-flex h-9 overflow-hidden rounded-lg border border-line bg-surface">
+                <div class="inline-flex h-9 overflow-hidden rounded-md border border-line bg-surface">
                     <button v-if="display.status === 'requires_pro'" type="button" :disabled="busy" title="Use this display instead of the current active one"
                             class="inline-flex items-center gap-1.5 px-3 text-[13px] whitespace-nowrap font-semibold text-ink-2 hover:bg-surface-raised hover:text-ink disabled:opacity-50" @click="emit('makeActive')">
                         <Icon name="play" :size="14" />Make active
@@ -92,7 +97,7 @@ const heading = 'text-xs font-semibold tracking-[0.04em] text-muted uppercase';
                 </button>
             </div>
 
-            <div class="flex flex-col gap-[22px] overflow-y-auto px-6 py-5">
+            <div class="flex min-h-0 flex-col gap-[22px] overflow-y-auto px-6 py-5">
                 <Notice v-if="display.status === 'error'" tone="warning" title="Calendar sync failed">
                     Try reconnecting the calendar account, then resume the display.
                 </Notice>
@@ -104,10 +109,7 @@ const heading = 'text-xs font-semibold tracking-[0.04em] text-muted uppercase';
                 </Notice>
 
                 <section class="flex flex-col gap-2.5">
-                    <div class="flex items-center justify-between">
-                        <h3 :class="heading">{{ display.devices.length > 1 ? 'Tablets' : 'Tablet' }}</h3>
-                        <a :href="urls.pairing" class="text-xs font-semibold text-navy hover:underline">Pair a tablet</a>
-                    </div>
+                    <h3 :class="heading">{{ display.devices.length > 1 ? 'Tablets' : 'Tablet' }}</h3>
                     <ul v-if="display.devices.length" class="flex flex-col gap-2 text-[13px]">
                         <li v-for="(t, i) in display.devices" :key="i" class="flex items-center gap-3 rounded-[10px] border border-line px-3 py-2.5">
                             <Icon name="tablet" :size="18" class="flex-none text-ink-3" />
@@ -140,8 +142,19 @@ const heading = 'text-xs font-semibold tracking-[0.04em] text-muted uppercase';
                         <h3 :class="heading">Today</h3>
                         <span v-if="display.hasData" class="text-xs text-muted">{{ bookings.length }} {{ bookings.length === 1 ? 'booking' : 'bookings' }}</span>
                     </div>
-                    <p v-if="!display.hasData" class="text-[13px] text-muted">No data yet. The bookings show up once the tablet has fetched them.</p>
-                    <p v-else-if="!bookings.length" class="text-[13px] text-muted">No bookings today.</p>
+                    <!-- Empty states as a card, like the profile below. -->
+                    <div v-if="!display.hasData" class="flex items-center gap-3 rounded-[10px] border border-line p-3 text-[13px]">
+                        <span class="flex min-w-0 flex-1 flex-col">
+                            <span class="font-semibold">No data yet</span>
+                            <span class="text-xs text-muted">The bookings show up once the tablet has fetched them.</span>
+                        </span>
+                    </div>
+                    <div v-else-if="!bookings.length" class="flex items-center gap-3 rounded-[10px] border border-line p-3 text-[13px]">
+                        <span class="flex min-w-0 flex-1 flex-col">
+                            <span class="font-semibold">No bookings today</span>
+                            <span class="text-xs text-muted">The room is free all day.</span>
+                        </span>
+                    </div>
                     <ul v-else class="flex flex-col gap-2 text-[13px]">
                         <li v-for="(b, i) in bookings" :key="i" class="flex items-center gap-3 rounded-lg px-2.5 py-2"
                             :class="b.live ? (b.note === 'Waiting for check-in' ? 'bg-checkin-bg' : 'bg-reserved-bg') : 'bg-surface-raised'">
@@ -178,6 +191,8 @@ const heading = 'text-xs font-semibold tracking-[0.04em] text-muted uppercase';
                     <span class="text-xs text-muted">Enter it in the Spacepad app on the tablet, then pick this display.</span>
                 </section>
             </div>
-        </aside>
-    </Transition>
+        </div>
+        </div>
+        </Transition>
+    </Teleport>
 </template>

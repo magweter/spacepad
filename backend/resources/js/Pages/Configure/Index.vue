@@ -114,6 +114,22 @@ const status = computed(() => {
     if (!props.display.device) return { tone: 'offline', word: 'No tablet' };
     return props.display.device.online ? { tone: 'available', word: 'Online' } : { tone: 'offline', word: 'Offline' };
 });
+// Save this display's settings as a new profile that it then follows.
+const saveAsProfile = ref(false);
+const profileForm = useForm({ name: '' });
+function openSaveAsProfile() {
+    profileForm.reset();
+    profileForm.clearErrors();
+    profileForm.name = `${props.display.name} settings`;
+    saveAsProfile.value = true;
+}
+function createProfile() {
+    profileForm.post(props.urls.saveAsProfile, {
+        preserveScroll: true,
+        onSuccess: () => { saveAsProfile.value = false; refresh(Object.keys(forms)); },
+    });
+}
+
 const errorBag = computed(() => Object.values(forms).map((f) => f.errors.error).find(Boolean));
 </script>
 
@@ -130,6 +146,7 @@ const errorBag = computed(() => Object.values(forms).map((f) => f.errors.error).
             <Chip :tone="profile ? 'navy' : 'neutral'">{{ chip }}</Chip>
             <span class="flex-1"></span>
             <Button v-if="profile?.deviates" variant="secondary" size="sm" @click="confirmReset = true">Reset to profile</Button>
+            <Button v-if="urls.saveAsProfile" variant="secondary" size="sm" @click="openSaveAsProfile">Save as profile</Button>
         </header>
 
         <div class="flex flex-col gap-6 px-6 pt-6 pb-10 md:px-10">
@@ -152,7 +169,7 @@ const errorBag = computed(() => Object.values(forms).map((f) => f.errors.error).
                                 <input id="location" v-model="names.location" type="text" maxlength="64" placeholder="Floor 1" :class="inputClass">
                             </FieldRow>
                             <FieldRow label="Seats" for="capacity" :error="names.errors.capacity"
-                                      :help="suggestedCapacity ? 'Filled in from your calendar. Save to keep it.' : 'Optional. Shown under the room name as 12 seats.'">
+                                      :help="suggestedCapacity ? 'Filled in from your calendar. Save to keep it.' : 'Optional. Shown under the room name.'">
                                 <input id="capacity" v-model="names.capacity" type="number" min="1" max="999" placeholder="12" :class="numberClass">
                             </FieldRow>
                         </div>
@@ -166,8 +183,10 @@ const errorBag = computed(() => Object.values(forms).map((f) => f.errors.error).
                         <Link :href="profile.editUrl" class="font-semibold underline">Edit the profile</Link>
                     </Notice>
                     <Notice v-else tone="neutral" title="This display is not linked to a profile">
-                        Everything below applies to this display only. A profile keeps many displays in step;
-                        <Link :href="urls.back" class="font-semibold underline">link one from the Displays page</Link>.
+                        Everything below applies to this display only. A profile makes it easy to give many displays the same settings.
+                        <button v-if="urls.saveAsProfile" type="button" class="font-semibold underline" @click="openSaveAsProfile">Save these settings as a profile</button>
+                        <template v-if="urls.saveAsProfile"> or </template>
+                        <Link :href="urls.back" class="font-semibold underline">{{ urls.saveAsProfile ? 'link one from the Displays page' : 'Link one from the Displays page' }}</Link>.
                     </Notice>
 
                     <SectionCard v-for="(section, key) in sections" :id="key" :key="key" :title="section.label" :description="section.description">
@@ -217,6 +236,18 @@ const errorBag = computed(() => Object.values(forms).map((f) => f.errors.error).
             <template #footer>
                 <Button variant="secondary" @click="confirmReset = false">Cancel</Button>
                 <Button variant="danger" :disabled="resettingAll" @click="resetAll">Reset to profile</Button>
+            </template>
+        </Modal>
+        <Modal :open="saveAsProfile" title="Save as profile" @close="saveAsProfile = false">
+            <form id="save-as-profile" class="flex flex-col gap-3" @submit.prevent="createProfile">
+                <p class="text-[13px] text-ink-2">A new profile gets all settings of {{ display.name }}, including its logo and background. This display then follows the profile, so you can give other displays the same settings in one go.</p>
+                <FieldRow label="Profile name" for="profile_name" :error="profileForm.errors.name">
+                    <input id="profile_name" v-model="profileForm.name" type="text" maxlength="255" required :class="inputClass">
+                </FieldRow>
+            </form>
+            <template #footer>
+                <Button variant="secondary" @click="saveAsProfile = false">Cancel</Button>
+                <Button type="submit" form="save-as-profile" :disabled="profileForm.processing || !profileForm.name.trim()">Create profile</Button>
             </template>
         </Modal>
     </PortalShell>

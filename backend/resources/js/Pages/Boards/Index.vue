@@ -34,7 +34,7 @@ async function copy() {
 
     <PortalShell :shell="shell" title="Boards" subtitle="Overviews of many rooms at once, for TVs, lobbies and the browser.">
         <template #actions>
-            <Button v-if="canCreate && !creating" :href="urls.create"><template #icon><Icon name="plus" :size="16" :stroke="2.5" /></template>New board</Button>
+            <Button v-if="canCreate && !creating && boards.length" :href="urls.create"><template #icon><Icon name="plus" :size="16" :stroke="2.5" /></template>New board</Button>
         </template>
 
         <div class="flex flex-col gap-6 px-6 pt-6 pb-10 md:px-10">
@@ -55,14 +55,13 @@ async function copy() {
                 <div><Button variant="accent" @click="openUpgrade('boards')">See what Pro adds</Button></div>
             </div>
 
-            <div v-else-if="!boards.length && !creating" class="sp-card">
-                <EmptyState title="No boards yet">
-                    Create a board to show room availability on a lobby or hallway screen.
-                    <template v-if="canCreate" #actions>
-                        <Button :href="urls.create"><template #icon><Icon name="plus" :size="16" :stroke="2.5" /></template>Create a board</Button>
-                    </template>
-                </EmptyState>
-            </div>
+            <!-- The same empty state as on the Displays and Profiles pages: one sentence, one action. -->
+            <EmptyState v-else-if="!boards.length && !creating" title="No boards yet">
+                A board shows every room at once, on a TV in the hallway or a page in the browser.
+                <template v-if="canCreate" #actions>
+                    <Button :href="urls.create"><template #icon><Icon name="plus" :size="16" :stroke="2.5" /></template>Create your first board</Button>
+                </template>
+            </EmptyState>
 
             <!-- One board open: all its settings and the large preview. -->
             <section v-else-if="showEditor" aria-label="Board editor" class="flex min-w-0 flex-col gap-5">

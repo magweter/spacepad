@@ -11,12 +11,15 @@ import Chip from '../../DesignSystem/Chip.vue';
 import EmptyState from '../../DesignSystem/EmptyState.vue';
 import StatusDot from '../../DesignSystem/StatusDot.vue';
 import { useRoomDay } from '../../Composables/useRoomDay';
-import { displayState } from './Partials/displayState';
+import { deviceState, displayState } from './Partials/displayState';
 import BulkBar from './Partials/BulkBar.vue';
 import DisplayPanel from './Partials/DisplayPanel.vue';
 import DiagnosticsModal from './Partials/DiagnosticsModal.vue';
 import RowMenu from './Partials/RowMenu.vue';
 import DisplayActions from './Partials/DisplayActions.vue';
+import DevicesCell from './Partials/DevicesCell.vue';
+import { SORT_OPTIONS, SORT_VALUES, sortDisplays } from './Partials/displaySort';
+import EditDisplayModal from './Partials/EditDisplayModal.vue';
 import DisplayGlyph from '../../Components/DisplayGlyph.vue';
 
 const props = defineProps({
@@ -33,8 +36,11 @@ const rows = computed(() => list.value.map((d) => ({ ...d, view: displayState(d)
 const online = computed(() => props.displays.filter((d) => d.device?.online).length);
 const subtitle = computed(() => {
     const n = props.displays.length;
-    if (!n) return '';
-    return `${n} ${n === 1 ? 'display' : 'displays'}, ${online.value} online`;
+    const intro = props.canBulkAssign
+        ? 'Overview of your displays and their status. Tick several displays to configure them together with a profile.'
+        : 'Overview of your displays and their status.';
+    if (!n) return intro;
+    return `${intro} ${n} ${n === 1 ? 'display' : 'displays'}, ${online.value} online.`;
 });
 
 // Filters: free text over name, room and tablet, plus status and profile.
@@ -42,18 +48,24 @@ const query = ref('');
 const statusFilter = ref('all');
 const profileFilter = ref('any');
 const view = useRememberedRef('displays.view', 'table', ['table', 'cards']);
+// Remembered in this browser, like the view.
+const sort = useRememberedRef('displays.sort', 'name', SORT_VALUES);
 const statusOptions = [
     { value: 'all', label: 'All' },
     { value: 'available', label: 'Free' },
     { value: 'reserved', label: 'In use' },
     { value: 'checkin', label: 'Needs attention' },
-    { value: 'offline', label: 'Offline or paused' },
+    { value: 'offline', label: 'Paused or no data' },
+    { value: 'tablet-offline', label: 'Tablet offline' },
+    { value: 'no-tablet', label: 'No tablet' },
 ];
 
 const filtered = computed(() => {
     const q = query.value.trim().toLowerCase();
-    return rows.value.filter((d) => {
-        if (statusFilter.value !== 'all' && d.view.tone !== statusFilter.value) return false;
+    return sortDisplays(rows.value, sort.value).filter((d) => {
+        if (statusFilter.value === 'tablet-offline') { if (deviceState(d).tone !== 'offline') return false; }
+        else if (statusFilter.value === 'no-tablet') { if (deviceState(d).tone !== 'none') return false; }
+        else if (statusFilter.value !== 'all' && d.view.tone !== statusFilter.value) return false;
         if (profileFilter.value === 'none' && d.profile) return false;
         if (!['any', 'none'].includes(profileFilter.value) && d.profile?.name !== profileFilter.value) return false;
         if (!q) return true;
@@ -98,10 +110,12 @@ const actions = {
     diagnose: (d) => { diagnosing.value = d; },
 };
 const diagnosing = ref(null);
+// The display whose basics are being edited (its edit data), or none.
+const editing = ref(null);
 // Deferred, so the Escape that closes the modal does not also close the panel behind it.
 const closeDiagnostics = () => setTimeout(() => { diagnosing.value = null; });
 
-const onKey = (e) => { if (e.key === 'Escape' && current.value && !diagnosing.value) close(); };
+const onKey = (e) => { if (e.key === 'Escape' && current.value && !diagnosing.value && !editing.value) close(); };
 
 // Live enough: the clock moves every 20 seconds, the displays are fetched again every minute.
 let tick;
@@ -126,9 +140,12 @@ const fieldClass = 'rounded-md border border-line bg-surface px-3 py-2 text-[13p
 
         <div class="flex flex-col gap-4 px-6 pt-6 pb-10 md:px-10">
 
+            <!-- The same empty state as on the Boards and Profiles pages: one sentence, one action. -->
             <EmptyState v-if="!displays.length" title="No displays yet">
-                Connect a calendar, pick a room and pair a tablet. It takes a few minutes.
-                <template v-if="canCreate && !mustUpgrade" #actions><Button :href="urls.newDisplay" external>Set up your first display</Button></template>
+                A display shows one room on the tablet at its door: connect a calendar, pick the room and pair the tablet.
+                <template v-if="canCreate && !mustUpgrade" #actions>
+                    <Button :href="urls.newDisplay" external><template #icon><Icon name="plus" :size="16" :stroke="2.5" /></template>Set up your first display</Button>
+                </template>
             </EmptyState>
 
             <template v-else>
@@ -150,6 +167,12 @@ const fieldClass = 'rounded-md border border-line bg-surface px-3 py-2 text-[13p
                             <option value="any">Any</option>
                             <option value="none">No profile</option>
                             <option v-for="p in profileNames" :key="p" :value="p">{{ p }}</option>
+                        </select>
+                    </label>
+                    <label class="inline-flex items-center gap-1.5 text-xs font-medium text-ink-3">
+                        Sort
+                        <select v-model="sort" :class="fieldClass">
+                            <option v-for="o in SORT_OPTIONS" :key="o.value" :value="o.value">{{ o.label }}</option>
                         </select>
                     </label>
                     <div class="flex-1"></div>
@@ -176,14 +199,14 @@ const fieldClass = 'rounded-md border border-line bg-surface px-3 py-2 text-[13p
                 <Card v-if="view === 'table'" padding="none" class="overflow-x-auto">
                     <div class="min-w-[1080px]">
                         <div class="grid items-center gap-3 border-b border-line px-4 py-2.5 text-[11px] font-semibold tracking-[0.04em] text-muted uppercase"
-                             :class="canBulkAssign ? 'grid-cols-[28px_2fr_1.3fr_1.5fr_1.2fr_1fr_256px]' : 'grid-cols-[2fr_1.3fr_1.5fr_1.2fr_1fr_256px]'">
+                             :class="canBulkAssign ? 'grid-cols-[28px_2fr_1.3fr_1.5fr_1.2fr_1fr_300px]' : 'grid-cols-[2fr_1.3fr_1.5fr_1.2fr_1fr_300px]'">
                             <span v-if="canBulkAssign"><input type="checkbox" aria-label="Select all displays" :checked="allPicked" class="h-4 w-4 accent-navy" @change="toggleAll"></span>
-                            <span>Display</span><span>Status</span><span>Calendar</span><span>Tablet</span><span>Profile</span><span><span class="sr-only">Actions</span></span>
+                            <span>Display</span><span>Room</span><span>Calendar</span><span>Devices</span><span>Profile</span><span><span class="sr-only">Actions</span></span>
                         </div>
                         <div v-for="d in filtered" :key="d.id"
                              class="grid cursor-pointer items-center gap-3 border-b border-line-soft px-4 last:border-b-0 hover:bg-surface-raised"
                              @click="open(d.id)"
-                             :class="[canBulkAssign ? 'grid-cols-[28px_2fr_1.3fr_1.5fr_1.2fr_1fr_256px]' : 'grid-cols-[2fr_1.3fr_1.5fr_1.2fr_1fr_256px]', openId === d.id ? 'bg-surface-raised' : '']">
+                             :class="[canBulkAssign ? 'grid-cols-[28px_2fr_1.3fr_1.5fr_1.2fr_1fr_300px]' : 'grid-cols-[2fr_1.3fr_1.5fr_1.2fr_1fr_300px]', openId === d.id ? 'bg-surface-raised' : '']">
                             <span v-if="canBulkAssign" class="flex h-14 items-center">
                                 <input v-model="picked" type="checkbox" :value="d.id" :aria-label="`Select ${d.name}`" class="h-4 w-4 accent-navy" @click.stop>
                             </span>
@@ -191,7 +214,9 @@ const fieldClass = 'rounded-md border border-line bg-surface px-3 py-2 text-[13p
                                 <DisplayGlyph :tone="d.view.tone" />
                                 <span class="flex min-w-0 flex-col">
                                     <span class="truncate font-semibold">{{ d.name }}</span>
-                                    <span v-if="d.displayName && d.displayName !== d.name" class="truncate text-xs text-muted">{{ d.displayName }}</span>
+                                    <span v-if="d.displayName || d.edit?.location" class="flex min-w-0 text-xs text-muted" title="Shown on the tablet">
+                                        <span class="truncate">{{ [d.displayName, d.edit?.location].filter(Boolean).join(', ') }}</span>
+                                    </span>
                                 </span>
                             </button>
                             <span class="flex min-w-0 flex-col">
@@ -205,13 +230,7 @@ const fieldClass = 'rounded-md border border-line bg-surface px-3 py-2 text-[13p
                                 </template>
                                 <span v-else class="text-muted">-</span>
                             </span>
-                            <span class="flex min-w-0 flex-col text-[13px]">
-                                <template v-if="d.devices.length">
-                                    <span class="truncate">{{ d.devices.length === 1 ? d.devices[0].name : `${d.devices.length} tablets` }}</span>
-                                    <span class="truncate text-xs text-muted">{{ d.device.online ? 'Online' : 'Offline' }}{{ d.device.lastSeen ? `, seen ${d.device.lastSeen}` : '' }}</span>
-                                </template>
-                                <span v-else class="text-muted">No tablet</span>
-                            </span>
+                            <DevicesCell :devices="d.devices" :last-sync="d.lastSync" />
                             <!-- The profile, and on a line of its own (like the other columns) whether it deviates. -->
                             <span class="flex min-w-0 flex-col items-start gap-0.5"
                                   :title="d.profile ? (d.profile.deviates ? `Follows ${d.profile.name}, with its own settings in one or more sections` : `Follows ${d.profile.name}`) : null">
@@ -222,7 +241,7 @@ const fieldClass = 'rounded-md border border-line bg-surface px-3 py-2 text-[13p
                                 <span v-else class="text-[13px] text-muted">-</span>
                             </span>
                             <span class="cursor-default" @click.stop>
-                                <DisplayActions :configure-url="d.urls.configure" :has-pro="hasPro" @details="open(d.id)">
+                                <DisplayActions :configure-url="d.urls.configure" :has-pro="hasPro" @details="open(d.id)" @edit="editing = d.edit">
                                     <RowMenu :display="d" :has-pro="hasPro" @toggle="actions.toggle(d)" @make-active="actions.makeActive(d)" @diagnose="actions.diagnose(d)" @remove="actions.remove(d)" />
                                 </DisplayActions>
                             </span>
@@ -249,9 +268,10 @@ const fieldClass = 'rounded-md border border-line bg-surface px-3 py-2 text-[13p
         </div>
 
         <DisplayPanel :display="current" :has-pro="hasPro" :connect-code="connectCode" :urls="urls" :busy="busy"
-                      @close="close" @toggle="actions.toggle(current)" @make-active="actions.makeActive(current)"
+                      @close="close" @edit="editing = current.edit" @toggle="actions.toggle(current)" @make-active="actions.makeActive(current)"
                       @diagnose="actions.diagnose(current)" @remove="actions.remove(current)" />
 
         <DiagnosticsModal :display="diagnosing" @close="closeDiagnostics" />
+        <EditDisplayModal :edit="editing" @close="editing = null" />
     </PortalShell>
 </template>

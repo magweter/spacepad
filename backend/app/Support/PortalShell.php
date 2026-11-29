@@ -26,8 +26,8 @@ class PortalShell
             // 'new' shows a green label in the sidebar while the page is new.
             ['key' => 'live', 'label' => 'Live view', 'icon' => 'live', 'href' => route('live.index'), 'new' => true],
             ['key' => 'displays', 'label' => 'Displays', 'icon' => 'displays', 'href' => route('displays.index'), 'count' => $workspace->displays()->count()],
-            ['key' => 'boards', 'label' => 'Boards', 'icon' => 'boards', 'href' => route('boards.index'), 'pro' => ! $hasPro],
-            ['key' => 'profiles', 'label' => 'Profiles', 'icon' => 'profiles', 'href' => route('profiles.index'), 'pro' => ! $hasPro],
+            ['key' => 'boards', 'label' => 'Boards', 'icon' => 'boards', 'href' => route('boards.index')],
+            ['key' => 'profiles', 'label' => 'Profiles', 'icon' => 'profiles', 'href' => route('profiles.index')],
             ['key' => 'calendars', 'label' => 'Calendars', 'icon' => 'calendars', 'href' => route('calendars.index')],
             ['key' => 'team', 'label' => 'Team', 'icon' => 'team', 'href' => route('workspaces.members'), 'divider' => true],
             ['key' => 'billing', 'label' => 'Billing', 'icon' => 'billing', 'href' => route('billing.index')],

@@ -50,15 +50,30 @@ function remove() {
             <span class="inline-flex flex-none items-center gap-1.5 text-xs font-semibold" :class="state.text"><StatusDot :status="state.dot" />{{ state.word }}</span>
         </div>
 
-        <dl class="grid grid-cols-2 gap-x-3 gap-y-2.5 text-[13px]">
-            <div class="flex flex-col"><dt class="text-xs text-muted">Rooms</dt><dd class="font-medium">{{ plural(a.calendars, 'calendar', 'calendars') }} in use</dd></div>
-            <div class="flex flex-col"><dt class="text-xs text-muted">Access</dt><dd class="font-medium">{{ access }}</dd></div>
-            <div class="flex flex-col"><dt class="text-xs text-muted">Displays</dt><dd class="font-medium">{{ a.displays }}</dd></div>
-            <div v-if="booking" class="flex flex-col">
+        <!-- Rooms, access and displays side by side; what only some accounts have on a row below. -->
+        <dl class="grid grid-cols-3 gap-x-3 gap-y-2.5 text-[13px]">
+            <div class="flex min-w-0 flex-col">
+                <dt class="text-xs text-muted">Rooms</dt>
+                <dd class="font-medium">
+                    <span v-if="a.calendarList?.length" tabindex="0" :aria-label="`${plural(a.calendars, 'calendar', 'calendars')} in use`" class="group relative cursor-help whitespace-nowrap underline decoration-line decoration-dotted underline-offset-4 outline-none focus-visible:decoration-navy">
+                        {{ a.calendars }} in use
+                        <span role="tooltip" class="pointer-events-none invisible absolute top-full left-0 z-30 mt-2 flex w-72 flex-col gap-2 rounded-lg bg-navy p-3 text-xs font-normal text-white no-underline opacity-0 shadow-lg transition-opacity group-hover:visible group-hover:opacity-100 group-focus:visible group-focus:opacity-100">
+                            <span v-for="c in a.calendarList" :key="c.id" class="flex flex-col">
+                                <span class="font-semibold">{{ c.name }}</span>
+                                <span class="text-on-navy-muted">{{ c.displays.length ? `On ${c.displays.map((d) => d.name).join(', ')}` : 'Not on a display yet' }}</span>
+                            </span>
+                        </span>
+                    </span>
+                    <template v-else>None in use</template>
+                </dd>
+            </div>
+            <div class="flex min-w-0 flex-col"><dt class="text-xs text-muted">Access</dt><dd class="font-medium">{{ access }}</dd></div>
+            <div class="flex min-w-0 flex-col"><dt class="text-xs text-muted">Displays</dt><dd class="font-medium">{{ a.displays }}</dd></div>
+            <div v-if="booking" class="flex min-w-0 flex-col">
                 <dt class="text-xs text-muted">Books</dt>
                 <dd class="font-medium" :class="a.needsBookingMethod ? 'text-checkin-text' : ''">{{ booking }}</dd>
             </div>
-            <div v-if="serviceAccount" class="flex flex-col">
+            <div v-if="serviceAccount" class="flex min-w-0 flex-col">
                 <dt class="text-xs text-muted">Service account</dt>
                 <dd class="font-medium" :class="a.needsServiceAccount ? 'text-checkin-text' : ''">{{ serviceAccount }}</dd>
             </div>

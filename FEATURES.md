@@ -204,6 +204,9 @@ instead of one by one.
 - The **Profiles** page is an overview of cards, like Boards: per profile how many displays follow it,
   whether booking and check-in are on, and when it last changed. A card opens the profile's edit page,
   which also lists its displays and holds Delete. Creating or saving a profile stays on that page
+- **Save as profile**: the Customize page of a display can turn its settings into a new profile. The
+  profile gets the display's settings as they are now, its own and what it inherited, with copies of
+  its images. The display then follows the new profile, so other displays can be linked to it.
 - **Assigning** happens from the Displays tab: select displays with checkboxes and assign a profile in
   bulk, or unlink them. Assigning clears the selected displays' own settings so they genuinely follow
   the profile; a warning first states how many displays that affects. Unlinking keeps their values.
@@ -323,13 +326,28 @@ a separate account with its own invisible set of displays.
 - **Overview** — a greeting with how things stand, an upgrade banner on a free workspace (what Pro
   adds, from $8 per display a month), "Needs attention", key figures (displays online, rooms free,
   bookings today, calendars), a Displays card with the first five displays and the same inline actions
-  as the Displays page, Boards and Profiles cards (Pro), quick actions (book a room, see every room
-  live, pair a tablet, display settings, connect a calendar, invite a teammate, create a board), the
+  as the Displays page, Boards and Profiles cards side by side with a line on what each is (Pro), quick actions (book a room, see every room
+  live, display settings, invite a teammate, create a board), the
   pairing code and the setup checklist. The calendars figure is a health check: all connected and
   reachable, or what needs fixing. Read from the cached events, so it never calls a calendar provider
+- **Sorting displays** — the Displays page and the Displays card on the overview each have a Sort
+  menu: name A to Z (default), name Z to A, needs attention first (sync failed, calendar not loaded,
+  tablet offline, no data yet, paused, then rooms that work), free first, in use first. Each list
+  remembers its own choice in the browser
+- **Room and Devices are separate columns.** Room is what the calendar says about the room (Free,
+  In use, Waiting for check-in, Not loaded, Sync failed, No data yet, Paused, Waiting for Pro); Devices
+  is whether its tablets are online (Online, Offline with last seen, No tablet). A room with an
+  offline tablet still shows Free or In use. The status filter also finds Tablet offline and No tablet
 - **Display actions** — every display row (Displays page and overview) has Details, Edit (names and
   location) and Customize (look and behaviour) inline; Pause or resume, troubleshooting and delete sit
-  in the "more" menu. On a free workspace Edit and Customize explain Pro
+  in the "more" menu. Edit opens a small window (name in the portal, room name on the tablet, location,
+  seats, and the room or calendar it shows, picked from the workspace's connected accounts with a link
+  to connect another one) and is free on every plan; on a free workspace only Customize explains Pro.
+  The Devices column counts the tablets on a display (an info icon lists them with online state) and
+  shows when its calendar last synced; under the display name sits the room name on the tablet
+- **Advertisement** is a workspace feature an admin switches on (Admin, Workspaces). Without it the
+  Advertisement section does not show on displays or profiles. Workspaces that already ran
+  advertisements kept it when this moved from a per-user flag
 - **Live view** — its own page in the sidebar (marked "New"): every room right now as a timeline or
   cards, refreshed every minute, with a coloured bar per room for its status. The timeline is a day
   calendar over the whole day that scrolls sideways; a click on a meeting shows its details (organiser,
@@ -358,13 +376,14 @@ a separate account with its own invisible set of displays.
   on the timeline or "Book a room") with a title, description and attendees to invite, check in, extend by 15 or 30 minutes, end a running meeting or
   cancel one that has not started, under the same rules as the tablet: Pro, a display that is not
   paused, booking switched on, booking ahead only when "allow future bookings" is on, and the room's
-  extend and cancel settings
+  extend and cancel settings. Owners and admins can always book from the portal (also ahead), even
+  when booking at the door is switched off; members follow the room's booking settings
 - **Displays** — list with live status, calendar, tablet and profile, filters, bulk profile assignment,
-  and a side panel per display (deep-linkable) with its tablets, calendar, today's bookings, profile,
-  pairing code and actions
+  and a details window per display (deep-linkable) with its tablets, calendar, today's bookings,
+  profile, pairing code and actions. The overview opens the same window, without leaving the page
 - **Team** — invite colleagues, manage roles, pending invitations and join requests
 - **Billing** — plan with how its units add up (displays once, boards double, team members free), checkout, billing portal, monthly or yearly, cancel with a
-  reason, licence key on self-hosted
+  reason, license key on self-hosted
 - **Upgrade dialog** — every Pro label and locked action opens it on the feature that was clicked,
   with a picture of that feature and Pro and Enterprise side by side. Both start with the 14-day
   trial; choosing Enterprise also emails sales so they can reach out about a demo, an SLA and a quote
@@ -377,7 +396,7 @@ a separate account with its own invisible set of displays.
   live preview; displays are assigned in bulk from the Displays page
 - **Display diagnostics** — connection health, last sync, troubleshooting info, and a one-click reset of an errored calendar account's status so a fresh token is attempted
 - **Calendars** — connect and manage Google, Microsoft and CalDAV accounts, choose the booking method,
-  upload a Google service account, Microsoft admin consent, and the room calendars in use
+  upload a Google service account, Microsoft admin consent, and per source how many room calendars are in use (hover for which, and on which displays)
 - **Boards** — list and editor on one page. The list draws a sketch of each board (theme, title,
   layout, room names) instead of loading the live page, so many boards stay fast; the editor shows the
   live board on a TV frame with a loading indicator

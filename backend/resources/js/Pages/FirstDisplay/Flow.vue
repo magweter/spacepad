@@ -14,6 +14,7 @@ const props = defineProps({
     accounts: { type: Array, required: true },
     display: { type: Object, default: null },
     device: { type: Object, default: null },
+    signedInDevice: { type: String, default: null },
     connectCode: { type: String, default: null },
     canCreateDisplay: { type: Boolean, default: true },
     urls: { type: Object, required: true },
@@ -39,7 +40,7 @@ watch(() => props.step, (step) => flow.track(step, 'viewed'), { immediate: true 
     <Head :title="`Set up a display - ${meta[step].name}`" />
 
     <PortalShell :shell="shell">
-        <header class="flex flex-wrap items-center justify-between gap-x-8 gap-y-4 border-b border-line bg-surface px-8 py-3.5">
+        <header class="flex flex-wrap items-center justify-between gap-x-8 gap-y-4 border-b border-line bg-surface px-8 py-3.5 md:rounded-t-[19px]">
             <div class="flex flex-col gap-px">
                 <span class="text-base font-bold tracking-tight">Set up your first display</span>
                 <span class="text-xs text-muted">Your progress is saved automatically.</span>

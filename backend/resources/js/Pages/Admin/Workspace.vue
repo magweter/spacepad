@@ -2,7 +2,9 @@
 // One workspace: what it uses, what it pays and who is in it. A drill-down from the workspace
 // list, so it offers the way back up instead of the admin tabs.
 import PlanChip from './Partials/PlanChip.vue';
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
+import Button from '../../DesignSystem/Button.vue';
+import Chip from '../../DesignSystem/Chip.vue';
 import PortalShell from '../../Components/PortalShell.vue';
 import Icon from '../../Components/Icon.vue';
 import Card from '../../DesignSystem/Card.vue';
@@ -99,6 +101,19 @@ const termClass = 'text-[13px] font-medium text-muted';
                         <dd class="mt-1">{{ subscription.endsAt ?? '-' }}</dd>
                     </div>
                 </dl>
+            </Card>
+
+            <Card>
+                <div class="flex flex-wrap items-center gap-4">
+                    <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <h2 class="font-display text-base font-bold">Advertisement</h2>
+                        <span class="text-[13px] text-muted">Shows the Advertisement section on the displays and profiles of this workspace.</span>
+                    </span>
+                    <Chip :tone="workspace.advertisement ? 'available' : 'neutral'">{{ workspace.advertisement ? 'On' : 'Off' }}</Chip>
+                    <Button variant="secondary" size="sm" @click="router.post(urls.features, { advertisement: !workspace.advertisement }, { preserveScroll: true })">
+                        {{ workspace.advertisement ? 'Switch off' : 'Switch on' }}
+                    </Button>
+                </div>
             </Card>
 
             <WorkspaceBillingForm :billing="billing" :members="members" :has-live-subscription="workspace.hasLiveSubscription" :url="urls.billing" />

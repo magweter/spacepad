@@ -35,7 +35,6 @@ use App\Http\Controllers\SupportController;
 use App\Http\Controllers\WorkspaceController;
 use App\Http\Controllers\WorkspaceInvitationController;
 use App\Http\Controllers\WorkspaceMemberController;
-use App\Http\Controllers\WorkspaceProfileController;
 use Illuminate\Support\Facades\Route;
 
 // Public board routes (no authentication required)
@@ -95,6 +94,7 @@ Route::middleware(['auth', 'user.update-last-activity'])->group(function () {
     Route::middleware('user.active')->group(function () {
         Route::get('/live', [Portal\LiveViewController::class, 'index'])->name('live.index');
         Route::get('/displays', [Portal\DisplaysPageController::class, 'index'])->name('displays.index');
+        Route::get('/displays/{display}/details', [Portal\DisplaysPageController::class, 'details'])->name('displays.details');
         Route::get('/boards', [Portal\BoardsPageController::class, 'index'])->name('boards.index');
         Route::get('/calendars', [Portal\CalendarsPageController::class, 'index'])->name('calendars.index');
         Route::get('/billing', [Portal\BillingPageController::class, 'index'])->name('billing.index');
@@ -149,8 +149,6 @@ Route::middleware(['auth', 'user.update-last-activity'])->group(function () {
     Route::post('/displays/{display}/make-active', [DisplayController::class, 'makeActive'])
         ->name('displays.makeActive');
 
-    Route::post('/workspace/profile', [WorkspaceProfileController::class, 'update'])->name('workspace.profile.update');
-    Route::post('/workspace/profile/dismiss', [WorkspaceProfileController::class, 'dismiss'])->name('workspace.profile.dismiss');
     Route::post('/alerts/{portalAlert}/dismiss', [PortalAlertController::class, 'dismiss'])->name('alerts.dismiss');
     Route::get('/alerts/{portalAlert}/image', [PortalAlertController::class, 'image'])->name('alerts.image');
     Route::delete('/displays/{display}', [DisplayController::class, 'delete'])->name('displays.delete');
@@ -162,10 +160,16 @@ Route::middleware(['auth', 'user.update-last-activity'])->group(function () {
         ->name('displays.section.update');
     Route::post('/displays/{display}/configure/{section}/reset', [DisplaySettingsController::class, 'resetSection'])
         ->name('displays.section.reset');
+    Route::get('/displays/{display}/calendar', [DisplayController::class, 'calendarOptions'])
+        ->name('displays.calendar.options');
+    Route::put('/displays/{display}/calendar', [DisplayController::class, 'updateCalendar'])
+        ->name('displays.calendar.update');
     Route::put('/displays/{display}/profile', [DisplaySettingsController::class, 'updateProfile'])
         ->name('displays.profile.update');
     Route::post('/displays/{display}/settings/reset-to-profile', [DisplaySettingsController::class, 'resetToProfile'])
         ->name('displays.settings.reset-to-profile');
+    Route::post('/displays/{display}/save-as-profile', [ProfilesController::class, 'fromDisplay'])
+        ->name('displays.save-as-profile');
     Route::post('/displays/profile/bulk', [DisplaySettingsController::class, 'bulkAssignProfile'])
         ->name('displays.profile.bulk');
 
@@ -221,6 +225,8 @@ Route::middleware(['auth', 'user.update-last-activity'])->group(function () {
     Route::get('/admin/workspaces/{workspace}', [AdminWorkspaceController::class, 'show'])->name('admin.workspaces.show');
     Route::post('/admin/workspaces/{workspace}/billing', [AdminWorkspaceController::class, 'updateBilling'])
         ->name('admin.workspaces.billing');
+    Route::post('/admin/workspaces/{workspace}/features', [AdminWorkspaceController::class, 'updateFeatures'])
+        ->name('admin.workspaces.features');
     Route::post('/admin/users/{user}/impersonate', [AdminController::class, 'impersonate'])->name('admin.users.impersonate');
     Route::post('/admin/stop-impersonating', [AdminController::class, 'stopImpersonating'])->name('admin.stop-impersonating');
 

@@ -117,7 +117,7 @@ class OnboardingController extends Controller
             'accept_terms' => [$selfHosted && ! $user->terms_accepted_at ? 'accepted' : 'nullable'],
         ], [
             'usage_type.required' => 'Pick how you will use Spacepad.',
-            'accept_terms.accepted' => 'Accept the licence terms to continue.',
+            'accept_terms.accepted' => 'Accept the license terms to continue.',
         ]);
 
         $user->update(array_filter([
@@ -235,7 +235,7 @@ class OnboardingController extends Controller
     {
         $user = $request->user();
 
-        // The licence terms are the one step a self-hosted instance cannot skip.
+        // The license terms are the one step a self-hosted instance cannot skip.
         if (config('settings.is_self_hosted') && $user->terms_accepted_at === null) {
             return $this->toBlade($request, route('onboarding'));
         }

@@ -36,7 +36,13 @@ final class PortalRooms
      */
     public static function room(Display $display, Collection $devices): array
     {
-        $device = $devices->filter(fn (Device $d) => $d->display_id === $display->id)->sortByDesc('last_activity_at')->first();
+        $own = $devices->filter(fn (Device $d) => $d->display_id === $display->id)->sortByDesc('last_activity_at')->values();
+        $device = $own->first();
+        $deviceRow = fn (Device $d) => [
+            'name' => $d->name,
+            'online' => $d->last_activity_at?->gt(now()->subMinutes(self::ONLINE_MINUTES)) ?? false,
+            'lastSeen' => $d->last_activity_at?->diffForHumans(),
+        ];
         $cached = PortalEvents::for($display);
         $grace = $cached !== null && $display->isCheckInEnabled() ? $display->getCheckInGracePeriod() : null;
 
@@ -44,11 +50,10 @@ final class PortalRooms
             'id' => $display->id,
             'name' => $display->display_name ?: $display->name,
             'status' => $display->status?->value,
-            'device' => $device ? [
-                'name' => $device->name,
-                'online' => $device->last_activity_at?->gt(now()->subMinutes(self::ONLINE_MINUTES)) ?? false,
-                'lastSeen' => $device->last_activity_at?->diffForHumans(),
-            ] : null,
+            'device' => $device ? $deviceRow($device) : null,
+            // Every tablet showing this display, for the Devices column.
+            'devices' => $own->map($deviceRow)->all(),
+            'lastSync' => $display->last_sync_at?->diffForHumans(),
             'hasData' => $cached !== null,
             'error' => $cached === null && PortalEvents::failed($display) ? 'the calendar could not be read' : null,
             // Sent in UTC: the browser places them on its own day.
@@ -57,6 +62,16 @@ final class PortalRooms
                 ->map(fn ($e) => PortalSchedule::event($e, $grace, auth()->user()))
                 ->sortBy('start')->values()->all(),
             'location' => $display->location,
+            // The basics anyone who manages the display can change, Pro or not: see the Edit window.
+            'edit' => [
+                'name' => $display->name,
+                'displayName' => $display->display_name,
+                'location' => $display->location,
+                'capacity' => $display->capacity,
+                'url' => route('displays.update', $display),
+                'calendar' => $display->calendar?->name,
+                'calendarOptions' => route('displays.calendar.options', $display),
+            ],
             'calendar' => $display->calendar ? [
                 'name' => $display->calendar->name,
                 'provider' => match (true) {
@@ -74,6 +89,8 @@ final class PortalRooms
                 // The display's own actions, as on the Displays page.
                 'configure' => route('displays.configure', $display),
                 'details' => route('displays.index', ['display' => $display->id]),
+                // The same details as JSON, for the details window on the overview.
+                'detailsData' => route('displays.details', $display),
                 'status' => route('displays.updateStatus', $display),
                 'makeActive' => route('displays.makeActive', $display),
                 'delete' => route('displays.delete', $display),

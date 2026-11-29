@@ -28,6 +28,7 @@ beforeEach(function () {
 
 test('both names can be changed after the display was created', function () {
     $this->actingAs($this->user)
+        ->from(route('displays.configure', $this->display))
         ->put(route('displays.update', $this->display), [
             'name' => 'Boardroom tablet 2',
             'display_name' => 'Willemsplein 5',

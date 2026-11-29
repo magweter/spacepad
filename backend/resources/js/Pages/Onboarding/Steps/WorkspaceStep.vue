@@ -61,7 +61,7 @@ function submit() {
 
         <label v-if="selfHosted && !user.termsAccepted" class="flex items-start gap-3 text-[13px]">
             <input v-model="form.accept_terms" type="checkbox" class="mt-0.5 h-4 w-4 rounded border-offline-border">
-            <span>I agree to the <a :href="urls.license" target="_blank" rel="noopener" class="font-semibold text-navy">licence terms</a>.</span>
+            <span>I agree to the <a :href="urls.license" target="_blank" rel="noopener" class="font-semibold text-navy">license terms</a>.</span>
         </label>
         <span v-if="form.errors.accept_terms" class="text-xs text-reserved-text">{{ form.errors.accept_terms }}</span>
 
