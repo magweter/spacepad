@@ -7,7 +7,6 @@ import { openUpgrade } from '../../../Components/Upgrade/upgrade';
 const props = defineProps({ checklist: Object, hasPro: Boolean, urls: Object });
 
 const items = computed(() => [
-    { done: props.checklist.calendar, label: 'Connect a calendar', href: props.urls.newDisplay },
     { done: props.checklist.display, label: 'Create your first display', href: props.urls.newDisplay },
     { done: props.checklist.tablet, label: 'Pair a tablet', href: props.urls.pairing },
     { done: props.checklist.teammate, label: 'Invite a teammate', href: props.urls.team, pro: !props.hasPro, feature: 'team' },

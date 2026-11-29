@@ -62,6 +62,7 @@ class CalendarsPageController extends Controller
                 'outlookAuth' => route('outlook-accounts.auth'),
                 'googleAuth' => route('google-accounts.auth'),
                 'caldavCreate' => route('caldav-accounts.create'),
+                'caldavStore' => route('caldav-accounts.store'),
                 'microsoftBookingMethod' => route('outlook-accounts.set-booking-method'),
                 'googleBookingMethod' => route('google-accounts.set-booking-method'),
                 'serviceAccount' => route('google-accounts.service-account'),

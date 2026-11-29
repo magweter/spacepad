@@ -21,7 +21,7 @@ function submit() {
 <template>
     <Modal :open="open" title="Cancel subscription" @close="emit('close')">
         <form id="cancel-subscription" class="flex flex-col gap-3" @submit.prevent="submit">
-            <p class="text-ink-2">Before you go: why are you cancelling? One answer is enough, and it helps us make Spacepad better.</p>
+            <p class="text-ink-2">Would you mind sharing why you are cancelling? We continuously build what our customers ask for and always listen to feedback. It would help us a lot if you picked the reason that fits best.</p>
             <fieldset class="flex flex-col gap-2">
                 <legend class="sr-only">Why are you cancelling?</legend>
                 <label v-for="r in reasons" :key="r.value" class="flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-[13px]"

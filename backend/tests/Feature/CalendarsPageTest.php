@@ -179,7 +179,7 @@ test('the CalDAV form is an Inertia page that remembers the setup it came from',
 
     config(['settings.is_self_hosted' => true]);
     $this->post(route('caldav-accounts.store'), ['url' => 'http://192.168.1.20/remote.php/dav', 'username' => 'room', 'password' => 'secret'])
-        ->assertRedirect(route('setup.first-display', ['step' => 'room']));
+        ->assertRedirect(route('setup.first-display', ['step' => 'room', 'account' => \App\Models\CalDAVAccount::latest('created_at')->value('id')]));
 });
 
 test('the CalDAV form outside the setup returns to the calendars page', function () {

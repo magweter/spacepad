@@ -39,6 +39,12 @@ class CalDAVAccountsController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        // Connected from the setup's connect window (not the CalDAV page, which remembered it on
+        // the way in): come back to the setup afterwards.
+        if ($request->has('onboarding')) {
+            OnboardingReturn::remember($request);
+        }
+
         $validated = $request->validate([
             'url' => ['required', 'url', new SafeCalDavUrl],
             'username' => 'required|string',
@@ -81,7 +87,7 @@ class CalDAVAccountsController extends Controller
 
         FunnelTracking::calendarConnected($selectedWorkspace, $account->wasRecentlyCreated);
 
-        return OnboardingReturn::redirect('room', 'calendars.index')
+        return OnboardingReturn::redirect('room', 'calendars.index', ['account' => $account->id])
             ->with('status', 'CalDAV account has been connected successfully.')
             ->with('success', 'CalDAV account has been connected successfully.');
     }

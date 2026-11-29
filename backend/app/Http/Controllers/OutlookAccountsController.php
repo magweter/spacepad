@@ -155,7 +155,7 @@ class OutlookAccountsController extends Controller
 
         FunnelTracking::calendarConnected($workspace, $outlookAccount->wasRecentlyCreated);
 
-        return OnboardingReturn::redirect('room', 'calendars.index')->with('success', 'Microsoft account "'.$outlookAccount->email.'" has been connected successfully.');
+        return OnboardingReturn::redirect('room', 'calendars.index', ['account' => $outlookAccount->id])->with('success', 'Microsoft account "'.$outlookAccount->email.'" has been connected successfully.');
     }
 
     public function setBookingMethod(Request $request): RedirectResponse

@@ -209,7 +209,7 @@ class GoogleAccountsController extends Controller
                     'booking_method' => GoogleBookingMethod::USER_ACCOUNT,
                 ]);
 
-                return OnboardingReturn::redirect('room', 'calendars.index')
+                return OnboardingReturn::redirect('room', 'calendars.index', ['account' => $googleAccount->id])
                     ->with('success', 'Google account "'.$googleAccount->email.'" has been connected successfully.');
             }
 
@@ -219,7 +219,7 @@ class GoogleAccountsController extends Controller
                 ->with('open-google-booking-method-modal', $googleAccount->id);
         }
 
-        return OnboardingReturn::redirect('room', 'calendars.index')->with('success', 'Google account "'.$googleAccount->email.'" has been connected successfully.');
+        return OnboardingReturn::redirect('room', 'calendars.index', ['account' => $googleAccount->id])->with('success', 'Google account "'.$googleAccount->email.'" has been connected successfully.');
     }
 
     public function delete(GoogleAccount $googleAccount): RedirectResponse

@@ -4,6 +4,7 @@ import { useForm, usePage } from '@inertiajs/vue3';
 import StepHeading from '../../../Components/StepHeading.vue';
 import Button from '../../../DesignSystem/Button.vue';
 import Card from '../../../DesignSystem/Card.vue';
+import ConnectModal from '../../Calendars/Partials/ConnectModal.vue';
 
 defineOptions({ inheritAttrs: false });
 
@@ -16,7 +17,11 @@ const oauth = computed(() => [
       body: 'Outlook and Exchange room mailboxes. Sign in with your own account.' },
     { key: 'google', enabled: providers.value.google, tile: 'G', title: 'Google Workspace', label: 'Google Workspace', action: props.urls.googleAuth,
       body: 'Google Calendar and room resources. Sign in with your own account.' },
+    // CalDAV signs in with a server address and password, in a window rather than elsewhere.
+    { key: 'caldav', enabled: providers.value.caldav, tile: 'C', title: 'CalDAV', label: 'CalDAV', action: null,
+      body: 'Nextcloud, iCloud, Fastmail or another CalDAV server.' },
 ].filter((p) => p.enabled));
+const caldavOpen = ref(false);
 
 const picked = ref(oauth.value[0]?.key ?? null);
 const permission = ref('read');
@@ -52,7 +57,7 @@ function sendItRequest() {
         </StepHeading>
 
         <!-- Calendar -->
-        <div v-if="oauth.length" class="grid gap-3 sm:grid-cols-2">
+        <div v-if="oauth.length" class="grid gap-3" :class="oauth.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'">
             <button v-for="provider in oauth" :key="provider.key" type="button" :aria-pressed="picked === provider.key" @click="picked = provider.key"
                     class="flex items-start gap-3.5 rounded-[14px] border-2 bg-surface p-[18px] text-left text-ink transition-colors hover:border-navy"
                     :class="picked === provider.key ? 'border-navy' : 'border-line'">
@@ -65,7 +70,7 @@ function sendItRequest() {
         </div>
 
         <!-- What Spacepad may do -->
-        <div v-if="oauth.length" class="flex flex-col gap-2.5">
+        <div v-if="chosen && chosen.key !== 'caldav'" class="flex flex-col gap-2.5">
             <span class="text-[13px] font-semibold">What may Spacepad do?</span>
             <div class="grid gap-3 sm:grid-cols-2">
                 <button type="button" :aria-pressed="permission === 'read'" @click="permission = 'read'"
@@ -83,10 +88,7 @@ function sendItRequest() {
             </div>
         </div>
 
-        <a v-if="providers.caldav" :href="urls.caldavCreate" class="self-start text-[13px] font-semibold text-navy hover:underline">
-            Using Nextcloud, iCloud or another CalDAV server? →
-        </a>
-        <p v-if="!oauth.length && !providers.caldav" class="text-[13px] text-muted">
+        <p v-if="!oauth.length" class="text-[13px] text-muted">
             No calendar provider is enabled on this instance. Ask your administrator to configure Microsoft, Google or CalDAV.
         </p>
 
@@ -125,11 +127,15 @@ function sendItRequest() {
         </div>
 
         <!-- A real form post: the OAuth redirect leaves the app, which an Inertia visit cannot follow. -->
-        <form v-if="chosen" method="POST" :action="chosen.action" class="flex flex-wrap items-center justify-end gap-2">
+        <div v-if="chosen?.key === 'caldav'" class="flex justify-end">
+            <Button @click="caldavOpen = true">Enter server details</Button>
+        </div>
+        <form v-else-if="chosen" method="POST" :action="chosen.action" class="flex flex-wrap items-center justify-end gap-2">
             <input type="hidden" name="_token" :value="csrf">
             <input type="hidden" name="onboarding" value="1">
             <input type="hidden" name="permission_type" :value="permission">
             <Button type="submit">Sign in with {{ chosen.label }}</Button>
         </form>
+        <ConnectModal :open="caldavOpen" provider="caldav" locked onboarding :urls="urls" @close="caldavOpen = false" />
     </template>
 </template>

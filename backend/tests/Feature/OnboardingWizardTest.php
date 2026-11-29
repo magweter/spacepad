@@ -207,9 +207,39 @@ test('connecting a calendar from the setup returns to the room step', function (
 
     $this->actingAs($user)->post(route('outlook-accounts.auth'), ['permission_type' => 'read', 'onboarding' => 1]);
 
-    expect(session('onboarding_return'))->toBeTrue()
+    expect(session('onboarding_return'))->toBe(['new' => false])
         ->and(OnboardingReturn::redirect('room')->getTargetUrl())->toBe(route('setup.first-display', ['step' => 'room']))
         ->and(OnboardingReturn::redirect('room')->getTargetUrl())->toBe(route('dashboard'));
+});
+
+test('connecting a calendar while adding a display returns to that flow with the new account picked', function () {
+    $user = newcomer();
+
+    $this->actingAs($user)->post(route('outlook-accounts.auth'), ['permission_type' => 'read', 'onboarding' => 1, 'new' => 1]);
+
+    expect(OnboardingReturn::redirect('room', 'calendars.index', ['account' => 'acc-1'])->getTargetUrl())
+        ->toBe(route('setup.first-display', ['step' => 'room', 'new' => 1, 'account' => 'acc-1']));
+});
+
+test('adding a display after the first skips the calendar step and says it adds one', function () {
+    $user = newcomer();
+    $workspace = $user->primaryWorkspace();
+    \App\Models\Display::factory()->create(['workspace_id' => $workspace->id, 'user_id' => $user->id]);
+    session(['selected_workspace_id' => $workspace->id]);
+
+    $this->actingAs($user)->get(route('setup.first-display', ['new' => 1, 'step' => 'calendar']))
+        ->assertInertia(fn ($page) => $page->component('FirstDisplay/Flow')
+            ->where('first', false)
+            ->where('steps', ['room', 'tablet'])
+            ->where('step', 'room'));
+});
+
+test('the very first display walks through the calendar step', function () {
+    $user = newcomer();
+    session(['selected_workspace_id' => $user->primaryWorkspace()->id]);
+
+    $this->actingAs($user)->get(route('setup.first-display'))
+        ->assertInertia(fn ($page) => $page->where('first', true)->where('steps', ['calendar', 'room', 'tablet']));
 });
 
 test('creating the display from the setup continues with the tablet for that display', function () {

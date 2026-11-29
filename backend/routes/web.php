@@ -122,11 +122,15 @@ Route::middleware(['auth', 'user.update-last-activity'])->group(function () {
     Route::post('/join-requests/{joinRequest}/approve', [JoinRequestController::class, 'approve'])->name('join-requests.approve');
     Route::post('/join-requests/{joinRequest}/decline', [JoinRequestController::class, 'decline'])->name('join-requests.decline');
 
-    Route::get('/setup/first-display', [FirstDisplayController::class, 'index'])->name('setup.first-display');
-    Route::get('/setup/first-display/resources', [FirstDisplayController::class, 'resources'])->name('setup.first-display.resources');
-    Route::get('/setup/first-display/device-status', [FirstDisplayController::class, 'deviceStatus'])->name('setup.first-display.device-status');
-    Route::get('/setup/first-display/live', [FirstDisplayController::class, 'live'])->name('setup.first-display.live');
-    Route::post('/setup/first-display/it-request', [FirstDisplayController::class, 'itRequest'])->name('setup.first-display.it-request');
+    // Setting up a display, the first or another one. The route names keep "first-display" so
+    // existing callers stay as they are; the address does not say "first" any more.
+    Route::get('/displays/new', [FirstDisplayController::class, 'index'])->name('setup.first-display');
+    Route::get('/displays/new/resources', [FirstDisplayController::class, 'resources'])->name('setup.first-display.resources');
+    Route::get('/displays/new/device-status', [FirstDisplayController::class, 'deviceStatus'])->name('setup.first-display.device-status');
+    Route::get('/displays/new/live', [FirstDisplayController::class, 'live'])->name('setup.first-display.live');
+    Route::post('/displays/new/it-request', [FirstDisplayController::class, 'itRequest'])->name('setup.first-display.it-request');
+    // The old address, still in sent emails (the request to an IT admin) and bookmarks.
+    Route::get('/setup/first-display', fn (\Illuminate\Http\Request $request) => redirect()->route('setup.first-display', $request->query()));
 
     Route::post('/outlook-accounts/auth', [OutlookAccountsController::class, 'auth'])->name('outlook-accounts.auth');
     Route::post('/outlook-accounts/booking-method', [OutlookAccountsController::class, 'setBookingMethod'])->name('outlook-accounts.set-booking-method');

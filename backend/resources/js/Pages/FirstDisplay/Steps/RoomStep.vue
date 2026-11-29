@@ -6,12 +6,25 @@ import StepHeading from '../../../Components/StepHeading.vue';
 import Button from '../../../DesignSystem/Button.vue';
 import Card from '../../../DesignSystem/Card.vue';
 import EmptyState from '../../../DesignSystem/EmptyState.vue';
+import Notice from '../../../DesignSystem/Notice.vue';
+import ConnectModal from '../../Calendars/Partials/ConnectModal.vue';
 
 defineOptions({ inheritAttrs: false });
 
-const props = defineProps({ accounts: Array, display: Object, canCreateDisplay: Boolean, urls: Object, eyebrow: String, flow: Object });
+const props = defineProps({
+    accounts: Array, display: Object, canCreateDisplay: Boolean, urls: Object, eyebrow: String, flow: Object,
+    first: { type: Boolean, default: true }, selectedAccount: { type: String, default: null },
+});
 
-const accountId = ref(props.accounts[0]?.id ?? null);
+// The account just connected from here, else the first one.
+const accountId = ref(props.accounts.find((a) => a.id === props.selectedAccount)?.id ?? props.accounts[0]?.id ?? null);
+
+// Connecting another calendar, or signing in again for one that lost access, without leaving the
+// setup: the window returns here (and to "add a display" when that is where it started).
+const connect = ref(null);
+const providerKey = (a) => (a.provider === 'outlook' ? 'microsoft' : a.provider);
+const signInAgain = (a) => { connect.value = { reconnect: { id: a.id, email: a.email || a.name, provider: providerKey(a) }, provider: providerKey(a), permission: a.readOnly ? 'read' : 'write' }; };
+const canSignInAgain = computed(() => account.value && account.value.provider !== 'caldav');
 const account = computed(() => props.accounts.find((a) => a.id === accountId.value) ?? null);
 const loading = ref(false);
 const error = ref(null);
@@ -30,7 +43,7 @@ const items = computed(() => {
     return q ? list.filter((i) => `${i.name} ${i.detail ?? ''}`.toLowerCase().includes(q)) : list;
 });
 const intro = computed(() => {
-    if (!account.value) return '';
+    if (!account.value || loading.value || error.value) return '';
     const count = (usingRooms.value ? rooms.value : calendars.value).length;
     return usingRooms.value
         ? `We found ${count} room ${count === 1 ? 'calendar' : 'calendars'} in ${account.value.providerLabel}.`
@@ -90,18 +103,33 @@ onMounted(() => {
         <StepHeading :eyebrow="eyebrow" title="Which room goes on this display?">{{ intro }}</StepHeading>
 
         <EmptyState v-if="!accounts.length" title="Connect a calendar first">The room list comes from your calendar.
-            <template #actions><Button variant="secondary" @click="flow.goTo('calendar')">Connect a calendar</Button></template>
+            <template #actions><Button @click="connect = {}"><template #icon><Icon name="plus" :size="16" :stroke="2.5" /></template>Connect a calendar</Button></template>
         </EmptyState>
 
         <EmptyState v-else-if="!canCreateDisplay" title="This workspace already has its free display">More displays need Pro.</EmptyState>
 
         <div v-else class="flex flex-col gap-4">
-            <label v-if="accounts.length > 1" class="flex flex-col gap-1.5">
-                <span class="text-[13px] font-semibold">Account</span>
-                <select v-model="accountId" class="rounded-[10px] border border-offline-border bg-surface px-3.5 py-[11px] text-sm focus:border-navy focus:outline-none">
-                    <option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.providerLabel }}, {{ a.email || a.name }}</option>
+            <div class="flex flex-col gap-1.5">
+                <div class="flex items-center justify-between gap-3">
+                    <label for="setup-account" class="text-[13px] font-semibold">Calendar account</label>
+                    <button type="button" class="inline-flex items-center gap-1 text-[13px] font-semibold text-navy hover:underline" @click="connect = {}">
+                        <Icon name="plus" :size="13" :stroke="2.5" />Connect another calendar
+                    </button>
+                </div>
+                <select v-if="accounts.length > 1" id="setup-account" v-model="accountId" class="rounded-[10px] border border-offline-border bg-surface px-3.5 py-[11px] text-sm focus:border-navy focus:outline-none">
+                    <option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.providerLabel }}, {{ a.email || a.name }}{{ a.needsSignIn ? ' (sign in again)' : '' }}</option>
                 </select>
-            </label>
+                <span v-else id="setup-account" class="rounded-[10px] border border-line bg-surface-raised px-3.5 py-[11px] text-sm">{{ account?.providerLabel }}, {{ account?.email || account?.name }}</span>
+            </div>
+
+            <!-- An account that lost access: sign in again right here, the room list follows. -->
+            <Notice v-if="account?.needsSignIn && !error && !loading" tone="warning" :title="`${account.email || account.name} needs to sign in again`">
+                Spacepad lost access to this account, so its rooms may not load.
+                <template v-if="canSignInAgain">
+                    <span class="mt-2 block"><Button size="sm" @click="signInAgain(account)">Sign in again</Button></span>
+                </template>
+                <template v-else> Check the server address and password on the <a :href="urls.calendars" class="font-semibold underline">Calendars page</a>.</template>
+            </Notice>
 
             <div class="flex flex-col overflow-hidden rounded-lg border border-line bg-surface">
                 <div class="border-b border-line-soft p-3">
@@ -109,7 +137,18 @@ onMounted(() => {
                            class="w-full rounded-md border border-offline-border px-3 py-2 text-sm focus:border-navy focus:outline-none">
                 </div>
                 <p v-if="loading" class="p-4 text-[13px] text-muted">Loading rooms…</p>
-                <p v-else-if="error" class="p-4 text-[13px] text-reserved-text">{{ error }} <button type="button" class="font-semibold underline" @click="load">Try again</button></p>
+                <div v-else-if="error" class="flex flex-col gap-2.5 p-4 text-[13px]">
+                    <p class="text-reserved-text">{{ error }}</p>
+                    <p class="text-muted">
+                        This often means the account's sign-in expired or its permissions changed.
+                        <template v-if="canSignInAgain">Sign in again with {{ account.email || account.name }} and the rooms load right after.</template>
+                        <template v-else>Check the server address and password on the <a :href="urls.calendars" class="font-semibold text-navy underline">Calendars page</a>.</template>
+                    </p>
+                    <div class="flex flex-wrap gap-2">
+                        <Button v-if="canSignInAgain" size="sm" @click="signInAgain(account)">Sign in again</Button>
+                        <Button size="sm" variant="secondary" @click="load">Try again</Button>
+                    </div>
+                </div>
                 <p v-else-if="!items.length" class="p-4 text-[13px] text-muted">Nothing found in this account.</p>
                 <ul v-else class="max-h-80 divide-y divide-line-soft overflow-y-auto" role="listbox">
                     <li v-for="item in items" :key="item.id">
@@ -136,10 +175,14 @@ onMounted(() => {
         </div>
 
         <div class="flex items-center justify-between">
-            <Button variant="ghost" @click="flow.goTo('calendar')"><template #icon><Icon name="arrowLeft" :size="16" /></template>Back</Button>
+            <Button v-if="first" variant="ghost" @click="flow.goTo('calendar')"><template #icon><Icon name="arrowLeft" :size="16" /></template>Back</Button>
+            <Button v-else variant="ghost" :href="urls.displays" external>Cancel</Button>
             <div class="flex items-center gap-2">
                 <Button :disabled="!picked || form.processing" @click="submit">Create display</Button>
             </div>
         </div>
+
+        <ConnectModal :open="!!connect" :provider="connect?.provider" :permission="connect?.permission" :reconnect="connect?.reconnect"
+                      onboarding :adding="!first" :urls="urls" @close="connect = null" />
     </template>
 </template>

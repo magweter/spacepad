@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\AccountStatus;
 use App\Enums\FunnelStep;
 use App\Enums\PermissionType;
 use App\Models\CalDAVAccount;
@@ -47,15 +48,23 @@ class FirstDisplayController extends Controller
         $display = $this->display($request, $workspace);
         $device = $display ? $this->device($workspace, $display) : null;
 
+        // The first display walks through the calendar first. Adding another display starts at the
+        // room: its calendar is picked (or connected) right there.
+        $first = ! $workspace->displays()->when($display, fn ($q) => $q->whereKeyNot($display->id))->exists();
+        $steps = $first ? self::STEPS : ['room', 'tablet'];
+
         // An old link to the former "done" step lands on pairing, which now shows the next steps.
         $requested = $request->query('step') === 'done' ? 'tablet' : $request->query('step');
-        $step = in_array($requested, self::STEPS, true)
+        $step = in_array($requested, $steps, true)
             ? $requested
-            : ($accounts === [] ? 'calendar' : ($display === null ? 'room' : 'tablet'));
+            : ($first && $accounts === [] ? 'calendar' : ($display === null ? 'room' : 'tablet'));
 
         return Inertia::render('FirstDisplay/Flow', [
             'step' => $step,
-            'steps' => self::STEPS,
+            'steps' => $steps,
+            'first' => $first,
+            // The account just connected from the setup, picked in the room step.
+            'selectedAccount' => $request->query('account'),
             'shell' => PortalShell::for($request, $workspace, 'displays'),
             'accounts' => $accounts,
             'display' => $display ? ['id' => $display->id, 'name' => $display->display_name ?: $display->name] : null,
@@ -72,6 +81,9 @@ class FirstDisplayController extends Controller
                 'outlookAuth' => route('outlook-accounts.auth'),
                 'googleAuth' => route('google-accounts.auth'),
                 'caldavCreate' => route('caldav-accounts.create', ['onboarding' => 1]),
+                'caldavStore' => route('caldav-accounts.store'),
+                'displays' => route('displays.index'),
+                'calendars' => route('calendars.index'),
                 'displaysStore' => route('displays.store'),
                 'live' => route('setup.first-display.live', $display ? ['display' => $display->id] : []),
                 'configure' => $display ? route('displays.configure', $display) : null,
@@ -269,6 +281,8 @@ class FirstDisplayController extends Controller
             'name' => $account->name,
             'email' => $account->email ?? $account->username ?? null,
             'readOnly' => ($account->permission_type ?? null) === PermissionType::READ,
+            // Lost access: the room step offers to sign in again right there.
+            'needsSignIn' => ($account->status ?? null) === AccountStatus::ERROR,
         ];
 
         return collect()

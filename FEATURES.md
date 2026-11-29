@@ -338,6 +338,12 @@ a separate account with its own invisible set of displays.
   In use, Waiting for check-in, Not loaded, Sync failed, No data yet, Paused, Waiting for Pro); Devices
   is whether its tablets are online (Online, Offline with last seen, No tablet). A room with an
   offline tablet still shows Free or In use. The status filter also finds Tablet offline and No tablet
+- **Adding a display** — the first display walks through Calendar, Room and Tablet ("Set up your
+  first display"). Every display after that is "Add a display": it starts at the room, where the
+  calendar account is picked or a new one connected ("Connect another calendar"), and returns to the
+  same flow with that account picked. When an account lost access, the room step offers "Sign in
+  again" for it right there. Connecting a calendar is one window everywhere: Microsoft 365, Google
+  Workspace or CalDAV, where CalDAV asks for the server details in the window itself
 - **Display actions** — every display row (Displays page and overview) has Details, Edit (names and
   location) and Customize (look and behaviour) inline; Pause or resume, troubleshooting and delete sit
   in the "more" menu. Edit opens a small window (name in the portal, room name on the tablet, location,
