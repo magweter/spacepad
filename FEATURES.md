@@ -99,7 +99,7 @@ day shown, not just today.
 ### App Version
 - The app sends its version (`X-App-Version`, as in pubspec: 1.6.6+22) with every request; the device
   stores it when it changes
-- The portal shows each tablet's app version in the display details and the Devices tooltip, with a
+- The portal shows each tablet's app version in the display details, with a
   note when a newer version is out (`TABLET_APP_LATEST_VERSION`, or else the newest version any tablet
   on the instance reported)
 - Admins see a Tablet apps tab: tablets per version, share, active in the last 7 days, workspaces and

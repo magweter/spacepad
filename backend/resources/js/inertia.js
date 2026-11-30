@@ -2,12 +2,22 @@ import { createApp, h } from 'vue';
 import { createInertiaApp, router } from '@inertiajs/vue3';
 import { toast, toastError } from './Components/Toasts/toasts';
 
-// Errors nobody else handles end up as a toast instead of Inertia's full-screen error page or
-// nothing at all: a server error, a lost connection, a script that throws.
+// A response that is not an Inertia page never opens Inertia's full-screen modal. An expired
+// page (419) or session (401) reloads, which signs in again or gets a fresh token; a normal page
+// (a download, a page outside the portal) is opened as a whole; anything else is a toast.
 router.on('invalid', (event) => {
-    const status = event.detail.response?.status;
-    if (status === 419) return; // an expired session: Inertia reloads the page itself
     event.preventDefault();
+    const response = event.detail.response;
+    const status = response?.status;
+    if (status === 419 || status === 401) {
+        toast({ title: 'This page was open for a while, so it reloads.' });
+        setTimeout(() => window.location.reload(), 900);
+        return;
+    }
+    if (status >= 200 && status < 400) {
+        window.location.href = response?.request?.responseURL || window.location.href;
+        return;
+    }
     toastError(status >= 500 ? 'The server could not finish this. Try again in a moment.' : null);
 });
 router.on('exception', (event) => {

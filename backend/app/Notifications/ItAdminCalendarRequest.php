@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Notifications\Messages\SpacepadMail;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
@@ -32,21 +33,32 @@ class ItAdminCalendarRequest extends Notification
 
     public function toMail(object $notifiable): MailMessage
     {
-        $mail = (new MailMessage)
+        $mail = (new SpacepadMail)
             ->subject("{$this->requesterName} asked you to connect Spacepad to your room calendars")
+            ->preheader('Spacepad needs an admin to read the room calendars. This is what it reads and keeps.')
             ->replyTo($this->requesterEmail, $this->requesterName)
-            ->greeting('Hello,')
-            ->line("{$this->requesterName} ({$this->requesterEmail}) is setting up Spacepad room displays for {$this->workspaceName} and needs an admin to connect the room calendars.")
-            ->line('Spacepad shows on a tablet next to each meeting room whether the room is free. It reads the room calendars you allow. It keeps the bookings of the current day to keep the display fast, and deletes them when the day is over. It writes to a calendar only when booking from the display is switched on.');
+            ->workspace($this->workspaceName)
+            ->label('Needs an admin', 'attention')
+            ->title("{$this->requesterName} asked you to connect the room calendars")
+            ->line("{$this->requesterName} is setting up Spacepad room displays for {$this->workspaceName}. Connecting the room calendars needs an admin account, so they asked you.")
+            ->details([
+                'Purpose' => 'Room status on a tablet at each room',
+                'Reads' => 'Only the room calendars you allow',
+                'Stores' => "Today's bookings, deleted at the end of the day",
+                'Writes' => 'Bookings, only when booking on a display is on',
+                'Requested by' => "{$this->requesterName}, {$this->requesterEmail}",
+            ]);
 
         if ($this->microsoftConsentUrl) {
-            $mail->line('Microsoft 365: approve Spacepad for your organisation with the button below. You sign in with an admin account and see exactly which permissions are asked.')
-                ->action('Approve for Microsoft 365', $this->microsoftConsentUrl);
+            $mail->action('Approve for Microsoft 365', $this->microsoftConsentUrl)
+                ->line('Approving for Microsoft 365 asks you to sign in with an admin account and shows each permission before you agree. For Google Workspace or CalDAV, sign in to Spacepad with an admin account and connect the calendar there.');
+        } else {
+            $mail->action('Connect the calendars', $this->setupUrl)
+                ->line('Sign in to Spacepad with an admin account and connect the calendar there.');
         }
 
         return $mail
-            ->line("Google Workspace or CalDAV: sign in with an admin account at {$this->setupUrl} and connect the calendar there.")
             ->line("Questions? Reply to this email to reach {$this->requesterName}.")
-            ->salutation('Spacepad');
+            ->why("You receive this because {$this->requesterName} entered your address in Spacepad.");
     }
 }

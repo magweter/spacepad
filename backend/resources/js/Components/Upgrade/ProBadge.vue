@@ -8,7 +8,7 @@ import { openUpgrade } from './upgrade';
 const props = defineProps({ feature: { type: String, default: 'displays' } });
 const page = usePage();
 const clickable = computed(() => page.props.upgrade && !page.props.upgrade.hasPro);
-const classes = 'rounded-md border border-info-border bg-info-bg px-1.5 py-px font-sans text-[11px] font-semibold tracking-normal text-info';
+const classes = 'rounded-sm border border-info-border bg-info-bg px-1.5 py-px font-sans text-[11px] font-semibold tracking-normal text-info';
 </script>
 
 <template>

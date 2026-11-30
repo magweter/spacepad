@@ -46,7 +46,7 @@ function start(choice) {
                 <span class="text-[17px] font-bold">Set up my first display</span>
                 <span class="text-[13px] text-on-navy-2">Connect your calendar, pick a room, pair a tablet.</span>
             </span>
-            <span class="rounded-md bg-amber px-[9px] py-[3px] text-[11px] font-bold whitespace-nowrap text-navy">Recommended</span>
+            <span class="rounded-sm bg-amber px-[9px] py-[3px] text-[11px] font-bold whitespace-nowrap text-navy">Recommended</span>
         </button>
 
         <button type="button" :disabled="processing" @click="start('look_around')"

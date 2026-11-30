@@ -76,7 +76,7 @@ function sendItRequest() {
                 <button type="button" :aria-pressed="permission === 'read'" @click="permission = 'read'"
                         class="flex flex-col gap-1 rounded-lg border-2 bg-surface px-4 py-3.5 text-left transition-colors hover:border-navy"
                         :class="permission === 'read' ? 'border-navy bg-surface-raised' : 'border-line'">
-                    <span class="flex items-center justify-between gap-2"><span class="font-bold">Read only</span><span class="rounded-md bg-line-soft px-2 py-0.5 text-[11px] font-bold text-ink-3">2 minutes</span></span>
+                    <span class="flex items-center justify-between gap-2"><span class="font-bold">Read only</span><span class="rounded-sm bg-line-soft px-2 py-0.5 text-[11px] font-bold text-ink-3">2 minutes</span></span>
                     <span class="text-[13px] text-muted">Shows what is booked. Works without admin consent.</span>
                 </button>
                 <button type="button" :aria-pressed="permission === 'write'" @click="permission = 'write'"
@@ -98,12 +98,11 @@ function sendItRequest() {
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /><path d="m9 12 2 2 4-4" /></svg>
             </span>
             <div class="flex flex-col gap-1.5 text-[13px]">
-                <span class="font-semibold text-ink">Your calendar stays yours</span>
+                <span class="font-semibold text-ink">How we handle your data</span>
                 <p class="text-ink-3">
                     Spacepad only reads the calendars you pick for a display. It keeps today's bookings so the display stays fast, and deletes them when the day is over.
                     It never changes your calendar, unless you choose read and book.
                 </p>
-                <span class="text-muted">Rather not connect yet? <a :href="urls.dashboard" class="font-semibold text-navy hover:underline">Look around first</a>.</span>
             </div>
         </div>
 
@@ -119,10 +118,10 @@ function sendItRequest() {
             <form v-if="askIt" class="flex flex-wrap items-start gap-2" @submit.prevent="sendItRequest">
                 <div class="flex min-w-0 flex-1 flex-col gap-1">
                     <input v-model="itForm.email" type="email" required placeholder="it@company.com" aria-label="IT admin email"
-                           class="rounded-[10px] border border-offline-border bg-surface px-3.5 py-2.5 text-sm focus:border-navy focus:outline-none">
+                           class="h-[42px] rounded-[10px] border border-offline-border bg-surface px-3.5 text-sm focus:border-navy focus:outline-none">
                     <span v-if="itForm.errors.email" class="text-xs text-reserved-text">{{ itForm.errors.email }}</span>
                 </div>
-                <Button type="submit" :disabled="itForm.processing">Send request</Button>
+                <Button type="submit" class="h-[42px]" :disabled="itForm.processing">Send request</Button>
             </form>
         </div>
 

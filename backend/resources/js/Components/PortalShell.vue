@@ -92,7 +92,7 @@ function switchTo(workspace) {
                     <Link :href="item.href" prefetch :cache-for="'10s'" :class="['sp-nav', { 'sp-nav-active': item.active }]" :aria-current="item.active ? 'page' : null">
                         <span class="sp-nav-icon"><Icon :name="item.icon" /></span>
                         <span class="sp-nav-label">{{ item.label }}</span>
-                        <span v-if="item.new" class="sp-chip sp-chip-available rounded-[5px] px-1.5 py-px text-[11px] leading-none">New</span>
+                        <span v-if="item.new" class="sp-chip sp-chip-available rounded-sm px-1.5 py-px text-[11px] leading-none">New</span>
                         <span v-else-if="item.count" class="sp-nav-count">{{ item.count }}</span>
                     </Link>
                 </template>

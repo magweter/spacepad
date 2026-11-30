@@ -76,9 +76,9 @@ const trialLabel = computed(() => (upgrade.value?.trial ? 'Start 14-day free tri
         <div class="grid gap-4 md:grid-cols-2">
             <section class="flex flex-col gap-4 rounded-xl border-2 border-info-border bg-surface p-5">
                 <div class="flex flex-col gap-1">
-                    <span class="self-start rounded-md border border-info-border bg-info-bg px-1.5 py-px text-[11px] font-semibold text-info">Pro</span>
+                    <span class="self-start rounded-sm border border-info-border bg-info-bg px-1.5 py-px text-[11px] font-semibold text-info">Pro</span>
                     <h3 class="font-display text-xl font-bold tracking-tight">{{ upgrade.selfHosted ? 'Pro on your own server' : upgrade.trial ? 'Try 14 days for free' : 'Pro' }}</h3>
-                    <p class="text-[13px] text-muted">{{ upgrade.selfHosted ? 'Unlocked with a license key.' : 'Billed per display, never per user. Cancel any time.' }}</p>
+                    <p class="text-[13px] text-muted">{{ upgrade.selfHosted ? 'Unlocked with a license key.' : 'Billed per display. Your whole team can use it at no extra cost. Cancel any time.' }}</p>
                 </div>
                 <ul class="flex flex-1 flex-col gap-2 text-[13px]">
                     <li v-for="item in pro" :key="item" class="flex items-start gap-2">

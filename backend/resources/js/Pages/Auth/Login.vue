@@ -40,7 +40,7 @@ const panel = computed(() => (app.value.selfHosted
         lead: 'Connect a calendar, pair a tablet, done in four minutes.',
         line: isRegister.value
             ? 'Community covers one display for free. Pro starts at the second room, with 14 days to try it.'
-            : 'Hosted in the EU. Per display, never per user. Open source.',
+            : 'Hosted in the EU. You pay per display, and your whole team can use it at no extra cost.',
     }));
 // Docs are for people running their own instance; cloud customers get the website instead.
 const nav = computed(() => (app.value.selfHosted
@@ -193,7 +193,7 @@ function useDifferentEmail() {
             </main>
 
             <!-- Brand side -->
-            <AuthShowcase class="hidden flex-[0_1_716px] lg:flex" :headline="panel.headline" :lead="panel.lead" :line="panel.line" :usps="usps" />
+            <AuthShowcase class="hidden flex-[0_1_716px] lg:flex min-[1800px]:flex-[0_1_44%]" :headline="panel.headline" :lead="panel.lead" :line="panel.line" :usps="usps" />
         </div>
     </div>
 </template>

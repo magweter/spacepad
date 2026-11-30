@@ -151,7 +151,7 @@ function done(message) {
                     <div class="relative mr-5 h-[34px] text-[11px] text-muted tabular-nums">
                         <span v-for="(h, i) in hours" :key="h.label" class="absolute top-2.5 -translate-x-1/2"
                               :class="i === 0 ? 'translate-x-0' : i === hours.length - 1 ? '-translate-x-full' : ''" :style="{ left: `${h.left}%` }">{{ h.label }}</span>
-                        <span v-if="nowLeft !== null" class="absolute top-1.5 z-10 -translate-x-1/2 rounded-full bg-reserved px-1.5 py-0.5 text-[10px] font-semibold text-white tabular-nums" :style="{ left: `${nowLeft}%` }">{{ nowLabel }}</span>
+                        <span v-if="nowLeft !== null" class="absolute top-1.5 z-10 -translate-x-1/2 rounded-sm bg-reserved px-1.5 py-0.5 text-[10px] font-semibold text-white tabular-nums" :style="{ left: `${nowLeft}%` }">{{ nowLabel }}</span>
                     </div>
                 </div>
 

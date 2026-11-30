@@ -73,7 +73,7 @@ const heading = 'text-xs font-semibold tracking-[0.04em] text-muted uppercase';
                     <Icon name="settings" :size="15" />Customize
                 </a>
                 <button v-else type="button" title="Customizing a display is part of Pro" class="sp-btn sp-btn-violet h-9 flex-1 px-3 text-[13px] whitespace-nowrap" @click="openUpgrade('configure')">
-                    <Icon name="settings" :size="15" />Customize<span class="rounded-md border border-info-border bg-info-bg px-1.5 py-px text-[11px] font-semibold text-info">Pro</span>
+                    <Icon name="settings" :size="15" />Customize<span class="rounded-sm border border-info-border bg-info-bg px-1.5 py-px text-[11px] font-semibold text-info">Pro</span>
                 </button>
 
                 <div class="inline-flex h-9 overflow-hidden rounded-md border border-line bg-surface">
@@ -115,7 +115,7 @@ const heading = 'text-xs font-semibold tracking-[0.04em] text-muted uppercase';
                             <Icon name="tablet" :size="18" class="flex-none text-ink-3" />
                             <span class="flex min-w-0 flex-1 flex-col">
                                 <span class="truncate font-semibold">{{ t.name || 'Tablet' }}</span>
-                                <span class="text-xs text-muted">{{ t.lastSeen ? `Last seen ${t.lastSeen}` : 'Not seen yet' }}{{ t.appVersion ? `, app ${t.appVersion}` : '' }}</span>
+                                <span class="text-xs text-muted">{{ t.lastSeen ? `Last seen ${t.lastSeen}.` : 'Not seen yet.' }}{{ t.appVersion ? ` App version ${t.appVersion}.` : '' }}</span>
                                 <span v-if="t.updateAvailable" class="mt-1 text-xs font-semibold text-checkin-text">An app update is available. Update Spacepad from the tablet's app store.</span>
                             </span>
                             <span :class="['sp-badge', t.online ? 'sp-badge-available' : 'sp-badge-offline']"><StatusDot :status="t.online ? 'available' : 'offline'" />{{ t.online ? 'Online' : 'Offline' }}</span>

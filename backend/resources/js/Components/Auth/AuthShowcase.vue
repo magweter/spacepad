@@ -68,14 +68,14 @@ const glass = 'border-[1.5px] border-white/20 bg-white/10 shadow-[inset_0_1px_0_
         <div class="absolute -top-[150px] -right-[150px] h-[520px] w-[520px] rounded-full transition-colors duration-700" :style="{ background: state.tint }"></div>
         <div class="absolute -bottom-[170px] -left-[170px] h-[380px] w-[380px] rounded-full" style="background: color-mix(in srgb, var(--brand-amber) 30%, white)"></div>
 
-        <div class="relative z-[1] flex max-w-[400px] flex-col gap-2.5">
-            <h2 class="font-display text-[30px] leading-[1.15] font-bold tracking-tight">{{ headline }}</h2>
+        <div class="relative z-[1] flex max-w-[400px] flex-col gap-2.5 min-[1800px]:max-w-[520px]">
+            <h2 class="font-display text-[30px] leading-[1.15] font-bold tracking-tight min-[1800px]:text-[38px]">{{ headline }}</h2>
             <p class="text-sm text-ink-3">{{ lead }}</p>
         </div>
 
         <div class="relative z-[1] flex flex-col items-center gap-[22px]">
             <!-- The tablet -->
-            <div class="w-[400px] max-w-full rounded-2xl bg-console-ground p-[11px] shadow-[0_24px_48px_rgba(20,33,61,0.18),inset_0_0_0_1px_var(--brand-navy-700)]">
+            <div class="w-[400px] max-w-full rounded-2xl min-[1800px]:[zoom:1.35] bg-console-ground p-[11px] shadow-[0_24px_48px_rgba(20,33,61,0.18),inset_0_0_0_1px_var(--brand-navy-700)]">
                 <!-- Free or in use -->
                 <div v-if="state.key === 'free' || state.key === 'busy'" class="flex aspect-[16/10] flex-col overflow-hidden rounded-md border-[7px] px-[17px] pt-3.5 pb-3 text-white transition-[border-color,background] duration-700"
                      :style="{ borderColor: display.color, background: `radial-gradient(70% 90% at 0% 100%, ${display.glow}, transparent 70%), radial-gradient(55% 60% at 100% 0%, rgba(74, 222, 128, 0.16), transparent 70%), #0B1221` }">

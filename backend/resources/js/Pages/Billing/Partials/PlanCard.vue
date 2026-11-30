@@ -37,7 +37,7 @@ const trialTitle = computed(() => {
                 <span class="font-display text-[22px] font-bold tracking-tight">{{ plan }}</span>
                 <span v-if="billing.interval" class="text-xs text-on-navy-2">{{ billing.interval }}</span>
             </span>
-            <span v-if="chip" class="rounded-md bg-amber px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-navy">{{ chip }}</span>
+            <span v-if="chip" class="rounded-sm bg-amber px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-navy">{{ chip }}</span>
         </div>
 
         <div class="flex flex-col gap-2 text-[13px]">

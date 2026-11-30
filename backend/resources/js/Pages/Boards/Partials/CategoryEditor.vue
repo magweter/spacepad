@@ -82,7 +82,7 @@ function dropBefore(index, before) {
                       :class="[dragging === id ? 'opacity-50' : '', isOnBoard(id) ? 'bg-surface' : 'bg-surface-raised text-muted']"
                       @dragstart="dragging = id" @dragend="dragging = null" @dragover.prevent @drop.prevent.stop="dropBefore(ci, id)">
                     {{ label(id) }}<span v-if="!isOnBoard(id)" class="text-[11px] italic">not on this board</span>
-                    <select aria-label="Move this room to another category" title="Move this room to another category" class="rounded-md border border-line bg-surface px-1 py-0.5 text-[11px] text-muted"
+                    <select aria-label="Move this room to another category" title="Move this room to another category" class="rounded-sm border border-line bg-surface px-1 py-0.5 text-[11px] text-muted"
                             @change="moveTo(id, $event.target.value); $event.target.value = ''">
                         <option value="">Move</option>
                         <option v-for="(c, i) in categories" :key="i" :value="i" :disabled="i === ci">{{ c.name || 'Unnamed category' }}</option>
@@ -101,7 +101,7 @@ function dropBefore(index, before) {
                       :class="[dragging === id ? 'opacity-50' : '', isOnBoard(id) ? 'bg-surface' : 'bg-surface-raised text-muted']"
                       @dragstart="dragging = id" @dragend="dragging = null">
                     {{ label(id) }}<span v-if="!isOnBoard(id)" class="text-[11px] italic">not on this board</span>
-                    <select v-if="categories.length" aria-label="Move this room to a category" title="Move this room to a category" class="rounded-md border border-line bg-surface px-1 py-0.5 text-[11px] text-muted"
+                    <select v-if="categories.length" aria-label="Move this room to a category" title="Move this room to a category" class="rounded-sm border border-line bg-surface px-1 py-0.5 text-[11px] text-muted"
                             @change="moveTo(id, $event.target.value); $event.target.value = ''">
                         <option value="">Move</option>
                         <option v-for="(c, i) in categories" :key="i" :value="i">{{ c.name || 'Unnamed category' }}</option>

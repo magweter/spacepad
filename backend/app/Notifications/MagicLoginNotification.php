@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Notifications\Messages\SpacepadMail;
 use App\Support\MagicLoginLink;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -34,11 +35,10 @@ class MagicLoginNotification extends Notification
      */
     public function toMail(object $notifiable): MailMessage
     {
-        return (new MailMessage)
-            ->subject('🔐 Your Login Link - '.config('app.name'))
-            ->greeting('Hello! 👋')
-            ->line('We\'ve generated a secure login link just for you.')
-            ->line('Click the button below to access your account:')
+        return (new SpacepadMail)
+            ->subject('Your sign-in link for '.config('app.name'))
+            ->title('Your sign-in link')
+            ->line('Use the button below to sign in to '.config('app.name').'.')
             ->action('Log in to '.config('app.name'), $this->loginUrl)
             ->line('This link works once and expires in '.MagicLoginLink::LIFETIME_MINUTES.' minutes.')
             ->line('If you didn\'t request this login link, you can safely ignore this email.')

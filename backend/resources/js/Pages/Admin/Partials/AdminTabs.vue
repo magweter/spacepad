@@ -40,7 +40,7 @@ const general = (s) => [
                class="-mb-px inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-[13px] font-semibold"
                :class="active === t.key ? 'border-navy text-ink' : 'border-transparent text-muted hover:text-ink'">
                 {{ t.label }}
-                <span v-if="t.key === 'roadmap' && pendingRoadmap" class="rounded-full bg-checkin-bg px-1.5 py-px text-[11px] font-semibold text-checkin-text">{{ pendingRoadmap }}</span>
+                <span v-if="t.key === 'roadmap' && pendingRoadmap" class="rounded-sm bg-checkin-bg px-1.5 py-px text-[11px] font-semibold text-checkin-text">{{ pendingRoadmap }}</span>
             </a>
         </nav>
     </div>

@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Notifications\Messages\SpacepadMail;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
@@ -25,9 +26,9 @@ class WorkspaceJoinApproved extends Notification
 
     public function toMail(object $notifiable): MailMessage
     {
-        return (new MailMessage)
+        return (new SpacepadMail)
             ->subject("You're in: {$this->workspaceName} on Spacepad")
-            ->greeting('Good news,')
+            ->title("You joined {$this->workspaceName}")
             ->line("Your request to join {$this->workspaceName} was approved. You see the same rooms, displays and boards as your colleagues now.")
             ->action('Open Spacepad', $this->url)
             ->salutation('Spacepad');

@@ -2,7 +2,7 @@
 // Displays the free plan paused: a popup once after every sign-in, so nobody misses why their rooms
 // went dark. The overview lists them under Needs attention too. Upgrading brings them back.
 import { computed, ref, watch } from 'vue';
-import { usePage } from '@inertiajs/vue3';
+import { router, usePage } from '@inertiajs/vue3';
 import Button from '../DesignSystem/Button.vue';
 import Modal from '../DesignSystem/Modal.vue';
 import Icon from './Icon.vue';
@@ -26,6 +26,13 @@ function close() {
     open.value = false;
     try { localStorage.setItem(key.value, '1'); } catch { /* private mode: it shows again next page */ }
 }
+// The overview and the Displays page already list the displays: there it only closes. Elsewhere
+// it goes to the Displays page, closed for good, so it does not open again on arrival.
+const listsDisplays = computed(() => ['Overview/Index', 'Displays/Index'].includes(page.component));
+function seeDisplays() {
+    close();
+    if (!listsDisplays.value) router.visit(pause.value.displaysUrl);
+}
 function upgrade() {
     close();
     openUpgrade('displays');
@@ -44,7 +51,7 @@ function upgrade() {
             </ul>
             <p class="text-[13px] text-muted">Upgrade to Pro and they come back by themselves. To keep the free plan, pick which display stays on with Make active on the Displays page.</p>
             <template #footer>
-                <Button variant="ghost" :href="pause.displaysUrl" external>See displays</Button>
+                <Button variant="ghost" @click="seeDisplays">See displays</Button>
                 <Button @click="upgrade"><template #icon><Icon name="sparkles" :size="15" /></template>Upgrade to Pro</Button>
             </template>
         </Modal>

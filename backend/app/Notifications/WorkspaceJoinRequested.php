@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Notifications\Messages\SpacepadMail;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
@@ -30,9 +31,9 @@ class WorkspaceJoinRequested extends Notification
 
     public function toMail(object $notifiable): MailMessage
     {
-        return (new MailMessage)
+        return (new SpacepadMail)
             ->subject("{$this->requesterName} asks to join {$this->workspaceName} on Spacepad")
-            ->greeting('Hello,')
+            ->title("{$this->requesterName} asks to join {$this->workspaceName}")
             ->line("{$this->requesterName} ({$this->requesterEmail}) signed up for Spacepad and asks to join {$this->workspaceName}, so your rooms and displays stay in one place.")
             ->action('Review the request', $this->reviewUrl)
             ->line('Not a colleague? Decline the request; they keep a workspace of their own.')

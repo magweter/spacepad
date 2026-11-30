@@ -23,9 +23,9 @@ export function displayState(display) {
 export function deviceState(display) {
     const devices = display.devices ?? (display.device ? [display.device] : []);
     if (!devices.length) return { tone: 'none', label: 'No tablet', detail: 'not paired yet' };
-    const online = devices.filter((d) => d.online).length;
-    const count = devices.length > 1 ? `, ${online} of ${devices.length}` : '';
-    if (online) return { tone: 'available', label: `Online${count}`, detail: display.lastSync ? `synced ${display.lastSync}` : '' };
+    // How many of several tablets are online is in the info list next to it, not in the label.
+    const online = devices.some((d) => d.online);
+    if (online) return { tone: 'available', label: 'Online', detail: display.lastSync ? `synced ${display.lastSync}` : '' };
     const seen = devices.map((d) => d.lastSeen).find(Boolean);
     return { tone: 'offline', label: 'Offline', detail: seen ? `last seen ${seen}` : '' };
 }

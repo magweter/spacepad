@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Notifications\Messages\SpacepadMail;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
@@ -31,9 +32,9 @@ class EnterpriseInterest extends Notification
 
     public function toMail(object $notifiable): MailMessage
     {
-        return (new MailMessage)
+        return (new SpacepadMail)
             ->subject("Enterprise interest: {$this->workspaceName}")
-            ->greeting('Hello,')
+            ->title("Enterprise interest from {$this->workspaceName}")
             ->line("{$this->requesterName} ({$this->requesterEmail}) is starting the Pro trial for {$this->workspaceName} and would like to hear about Enterprise.")
             ->line("The workspace has {$this->displays} ".($this->displays === 1 ? 'display' : 'displays').' so far.')
             ->line('Reply to this email to plan a demo and send a quote.')
