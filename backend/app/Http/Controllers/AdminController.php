@@ -373,7 +373,7 @@ class AdminController extends Controller
      */
     private function bestPlan(User $user): array
     {
-        $rank = ['enterprise' => 6, 'unlimited' => 5, 'manual' => 4, 'pro' => 3, 'trial' => 2, 'free' => 0];
+        $rank = ['enterprise' => 6, 'unlimited' => 5, 'manual' => 4, 'pro' => 3, 'granted' => 3, 'nonprofit' => 3, 'trial' => 2, 'free' => 0];
 
         return $user->ownedWorkspaces
             ->map(fn ($workspace) => AdminWorkspaceController::planBadge($workspace))

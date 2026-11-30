@@ -46,6 +46,13 @@ class BillingPageController extends Controller
                 'canManage' => $canManage,
                 'hasPro' => $workspace->hasPro(),
                 'selfHosted' => $selfHosted,
+                // Pro for free that is not a subscription: a non-profit, or Pro given until a date.
+                'grant' => match (true) {
+                    $selfHosted || $workspace->subscribed() => null,
+                    $workspace->hasGrantedPro() => ['kind' => 'granted', 'until' => $workspace->pro_until->format('j F Y')],
+                    (bool) $workspace->is_nonprofit => ['kind' => 'nonprofit', 'displays' => Workspace::NONPROFIT_DISPLAYS],
+                    default => null,
+                },
                 'state' => $this->state($workspace, $canManage, $selfHosted),
                 'interval' => $this->intervalLabel($workspace, $selfHosted),
                 'usage' => [
@@ -100,6 +107,9 @@ class BillingPageController extends Controller
             (bool) $workspace->is_manually_billed => 'manual',
             // Cloud only: on a self-hosted instance Pro comes from an instance license.
             $workspace->is_unlimited && ! $selfHosted => 'unlimited',
+            // Pro for free as a non-profit or for a time: they can still buy paid Pro, for more
+            // displays or to keep Pro after the date.
+            ! $selfHosted && ! $workspace->subscribed() && ($workspace->is_nonprofit || $workspace->hasGrantedPro()) => 'checkout',
             $workspace->hasPro() => $workspace->hasBillingPortal() ? 'portal' : 'modal',
             ! $selfHosted => 'checkout',
             default => null,

@@ -7,6 +7,7 @@ use App\Models\WorkspaceMember;
 use App\Notifications\EnterpriseInterest;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\AnonymousNotifiable;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 
 uses(RefreshDatabase::class);
@@ -41,3 +42,19 @@ test('a member cannot ask for enterprise on behalf of the workspace', function (
 
     Notification::assertNothingSent();
 });
+
+test('a non-profit or a workspace with Pro for a time goes on to the checkout, it has no subscription yet', function (Closure $plan) {
+    config(['lemon-squeezy.api_key' => 'test-key', 'lemon-squeezy.store' => 'teststore']);
+    Http::fake(['*lemonsqueezy.com/v1/checkouts*' => Http::response([
+        'data' => ['attributes' => ['url' => 'https://teststore.lemonsqueezy.com/checkout/x']],
+    ])]);
+
+    $owner = User::factory()->active()->create();
+    $owner->primaryWorkspace()->forceFill($plan())->save();
+
+    $this->actingAs($owner)->post(route('billing.enterprise'))
+        ->assertRedirect('https://teststore.lemonsqueezy.com/checkout/x');
+})->with([
+    'non-profit' => [fn () => ['is_nonprofit' => true]],
+    'Pro for a time' => [fn () => ['pro_until' => now()->addDays(30)]],
+]);

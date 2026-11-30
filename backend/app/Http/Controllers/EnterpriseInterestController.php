@@ -39,9 +39,11 @@ class EnterpriseInterestController extends Controller
             Funnel::record(FunnelStep::ENTERPRISE_INTEREST, $workspace, $user);
         }
 
-        // Already on Pro (a subscription, a trial, or billed by hand): nothing to check out, the
-        // email is what counted.
-        if ($workspace->hasPro() || config('settings.is_self_hosted')) {
+        // Already paying (a subscription, a trial, billed by hand or unlimited): nothing to check
+        // out, the email is what counted. A non-profit or Pro for a time has no subscription yet,
+        // so it goes on to the checkout like a free workspace.
+        $paying = $workspace->is_unlimited || $workspace->is_manually_billed || $workspace->subscribed();
+        if ($paying || config('settings.is_self_hosted')) {
             return redirect()->route('billing.index')
                 ->with('success', 'Thanks, we will contact you about Enterprise.');
         }

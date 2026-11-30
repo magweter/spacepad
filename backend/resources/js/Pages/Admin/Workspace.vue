@@ -54,7 +54,7 @@ const termClass = 'text-[13px] font-medium text-muted';
                     </div>
                     <div>
                         <dt :class="termClass">Plan</dt>
-                        <dd class="mt-1"><PlanChip :plan="workspace.plan" /></dd>
+                        <dd class="mt-1 flex flex-wrap items-center gap-1.5"><PlanChip :plan="workspace.plan" /><Chip v-if="workspace.planLabel" tone="neutral">Agreed: {{ workspace.planLabel }}</Chip></dd>
                     </div>
                 </dl>
             </Card>

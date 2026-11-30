@@ -13,7 +13,7 @@ const page = usePage();
 const upgrade = computed(() => page.props.upgrade);
 
 const features = [
-    { key: 'displays', label: 'Multiple displays', caption: 'A display next to every meeting room. The free plan shows one; Pro has no limit.' },
+    { key: 'displays', label: 'Multiple displays', caption: 'A display next to every meeting room. The Pro plan removes the limit on the amount of displays.' },
     { key: 'configure', label: 'Your own look', caption: 'Your background, logo, texts and buttons, with check-in and booking at the door.' },
     { key: 'boards', label: 'Boards', caption: 'Every room on the lobby TV, grouped per floor, shared with a public link.' },
     { key: 'profiles', label: 'Profiles', caption: 'Set up the look and rules once and every linked display follows.' },
@@ -29,7 +29,7 @@ const pro = [
 ];
 const enterprise = [
     'Everything in Pro',
-    'A demo with your own rooms and calendars',
+    'Options for custom implementations and features',
     'An SLA with agreed response times',
     'Help with the rollout, together with your IT',
     'A quote for your size, paid by invoice',
@@ -96,7 +96,7 @@ const trialLabel = computed(() => (upgrade.value?.trial ? 'Start 14-day free tri
             <section class="flex flex-col gap-4 rounded-xl border border-line bg-surface-raised p-5">
                 <div class="flex flex-col gap-1">
                     <span class="sp-chip sp-chip-amber self-start !text-[11px]">Enterprise</span>
-                    <h3 class="font-display text-xl font-bold tracking-tight">Pro, with us by your side</h3>
+                    <h3 class="font-display text-xl font-bold tracking-tight">Larger deployments (recommended around 25+ displays)</h3>
                     <p class="text-[13px] text-muted">{{ upgrade.selfHosted ? 'For larger organisations on their own servers.' : 'Start with the same trial. We get in touch to plan the rest.' }}</p>
                 </div>
                 <ul class="flex flex-1 flex-col gap-2 text-[13px]">

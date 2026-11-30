@@ -12,9 +12,13 @@ const page = usePage();
 const pause = computed(() => page.props.planPause ?? null);
 
 const title = computed(() => (pause.value?.count === 1 ? '1 display is paused' : `${pause.value?.count} displays are paused`));
-const reason = computed(() => (pause.value?.proEnded
-    ? 'Pro ended for this workspace. The free plan keeps your first display on and pauses the others.'
-    : 'This workspace is on the free plan, which keeps your first display on and pauses the others.'));
+const keeps = computed(() => (pause.value?.limit > 1 ? `keeps ${pause.value.limit} displays on` : 'keeps your first display on'));
+const reason = computed(() => {
+    if (pause.value?.limit > 1) return `Your plan ${keeps.value} and pauses the others.`;
+    return pause.value?.proEnded
+        ? `Pro ended for this workspace. The free plan ${keeps.value} and pauses the others.`
+        : `This workspace is on the free plan, which ${keeps.value} and pauses the others.`;
+});
 const more = computed(() => (pause.value ? pause.value.count - pause.value.names.length : 0));
 
 // Seen once per sign-in (the session), per workspace.

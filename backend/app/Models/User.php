@@ -400,11 +400,6 @@ class User extends Authenticatable
      */
     public function shouldUpgradeForCurrentWorkspace(): bool
     {
-        // If user has Pro for current workspace, no upgrade needed
-        if ($this->hasProForCurrentWorkspace()) {
-            return false;
-        }
-
         // Self Hosted: If the user is a personal user, use a soft limit
         if (config('settings.is_self_hosted') && $this->isPersonalUser()) {
             return false;
@@ -416,10 +411,12 @@ class User extends Authenticatable
             return false;
         }
 
-        // Any display in the workspace counts, not only the ones this user created. Billing
-        // is per workspace, and the old creator-scoped check meant an invited member never
-        // saw the upgrade prompt for a workspace that was over the free limit.
-        return $selectedWorkspace->displays()->exists();
+        // One display on the free plan, three for a non-profit, no limit with paid Pro. Any
+        // display in the workspace counts, not only the ones this user created: billing is per
+        // workspace, so an invited member sees the upgrade prompt as well.
+        $limit = $selectedWorkspace->displayLimit();
+
+        return $limit !== null && $selectedWorkspace->displays()->count() >= $limit;
     }
 
     /**

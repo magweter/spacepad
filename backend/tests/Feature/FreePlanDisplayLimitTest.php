@@ -105,7 +105,10 @@ test('upgrading brings every display back', function () {
     Device::factory()->create(['user_id' => $owner->id, 'workspace_id' => $workspace->id, 'display_id' => $paired->id]);
     $unpaired = planPaused(displayIn($workspace, $owner, DisplayStatus::DEACTIVATED, '2026-03-01'));
 
-    expect(freePlanLimit()->release($workspace))->toBe(0);
+    // The free plan has room for one: the oldest comes back, the other waits for Pro.
+    expect(freePlanLimit()->release($workspace))->toBe(1)
+        ->and($paired->fresh()->status)->toBe(DisplayStatus::ACTIVE)
+        ->and($unpaired->fresh()->isPausedForPlan())->toBeTrue();
 
     $workspace->update(['is_unlimited' => true]);
 

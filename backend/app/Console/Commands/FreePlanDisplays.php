@@ -104,8 +104,11 @@ class FreePlanDisplays extends Command
             ->distinct()
             ->pluck('billable_id');
 
+        // Pro given by hand for a time that ran out in the same window.
+        $grantEnded = Workspace::whereBetween('pro_until', [$since, now()])->pluck('id');
+
         $paused = 0;
-        Workspace::whereIn('id', $endedWorkspaceIds)->each(function (Workspace $workspace) use ($freePlan, &$paused) {
+        Workspace::whereIn('id', $endedWorkspaceIds->merge($grantEnded)->unique())->each(function (Workspace $workspace) use ($freePlan, &$paused) {
             $paused += $freePlan->apply($workspace);
         });
 

@@ -25,10 +25,22 @@ class Workspace extends Model
 {
     use Billable, HasFactory, HasUlid;
 
+    /** Displays a non-profit gets with Pro for free; more need paid Pro. */
+    public const NONPROFIT_DISPLAYS = 3;
+
+    /** Displays the free plan keeps on. */
+    public const FREE_DISPLAYS = 1;
+
+    /** The labels an admin can give a workspace, to note what was agreed. */
+    public const PLAN_LABELS = ['community' => 'Community', 'pro' => 'Pro', 'enterprise' => 'Enterprise'];
+
     protected $fillable = [
         'name',
         'is_unlimited',
         'is_manually_billed',
+        'is_nonprofit',
+        'pro_until',
+        'plan_label',
         'manual_billing_unit_price',
         'billing_owner_user_id',
         'advertisement_enabled',
@@ -37,6 +49,8 @@ class Workspace extends Model
     protected $casts = [
         'is_unlimited' => 'boolean',
         'is_manually_billed' => 'boolean',
+        'is_nonprofit' => 'boolean',
+        'pro_until' => 'datetime',
         'advertisement_enabled' => 'boolean',
         'manual_billing_unit_price' => 'decimal:2',
         'switch_to_monthly_requested_at' => 'datetime',
@@ -414,6 +428,19 @@ class Workspace extends Model
             return 'unlimited';
         }
 
+        // A subscription a non-profit or a granted workspace took out wins: it is what they pay.
+        if ($this->subscribed()) {
+            return $this->liveSubscription()?->status ?? 'active';
+        }
+
+        if ($this->hasGrantedPro()) {
+            return 'granted';
+        }
+
+        if ($this->is_nonprofit) {
+            return 'nonprofit';
+        }
+
         return $this->liveSubscription()?->status ?? 'none';
     }
 
@@ -543,7 +570,34 @@ class Workspace extends Model
                 || $this->owners()->where('usage_type', UsageType::PERSONAL->value)->exists();
         }
 
-        return $this->is_unlimited || $this->is_manually_billed || $this->subscribed();
+        return $this->is_unlimited || $this->is_manually_billed || $this->subscribed()
+            || $this->is_nonprofit || $this->hasGrantedPro();
+    }
+
+    /**
+     * Pro given by hand for a fixed time, still running.
+     */
+    public function hasGrantedPro(): bool
+    {
+        return $this->pro_until !== null && $this->pro_until->isFuture();
+    }
+
+    /**
+     * How many displays may be live: null for no limit. Paid Pro (a subscription, invoiced by us,
+     * unlimited or given for a time) has none, a non-profit has three, the free plan one. On a
+     * self-hosted instance the license decides, as before.
+     */
+    public function displayLimit(): ?int
+    {
+        if (config('settings.is_self_hosted')) {
+            return $this->hasPro() ? null : self::FREE_DISPLAYS;
+        }
+
+        if ($this->is_unlimited || $this->is_manually_billed || $this->subscribed() || $this->hasGrantedPro()) {
+            return null;
+        }
+
+        return $this->is_nonprofit ? self::NONPROFIT_DISPLAYS : self::FREE_DISPLAYS;
     }
 
     /**

@@ -5,10 +5,11 @@ namespace App\Services;
 use App\Enums\DisplayStatus;
 use App\Models\Display;
 use App\Models\Workspace;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The free plan has one active display per workspace.
+ * The free plan has one active display per workspace, a non-profit three (Workspace::displayLimit).
  *
  * Creating a second display already needs Pro, so a free workspace only ends up with more
  * than one when it gets them some other way: a trial or subscription that ended, or two
@@ -34,30 +35,36 @@ class FreePlanDisplayLimit
     }
 
     /**
-     * Whether the one-display rule holds for this workspace right now.
+     * How many displays may be live in this workspace on the cloud, or null when there is no
+     * limit (paid Pro, and every self-hosted instance).
      */
-    public function applies(Workspace $workspace): bool
+    public function limit(Workspace $workspace): ?int
     {
-        return ! config('settings.is_self_hosted') && ! $workspace->hasPro();
+        return config('settings.is_self_hosted') ? null : $workspace->displayLimit();
     }
 
     /**
-     * Keep the oldest live display, pause the others.
+     * Whether a display limit holds for this workspace right now: the free plan (one display) or
+     * a non-profit (three).
+     */
+    public function applies(Workspace $workspace): bool
+    {
+        return $this->limit($workspace) !== null;
+    }
+
+    /**
+     * Keep the oldest live displays up to the limit, pause the others.
      *
      * @return int how many displays were paused now
      */
     public function apply(Workspace $workspace): int
     {
-        if (! $this->applies($workspace)) {
+        $limit = $this->limit($workspace);
+        if ($limit === null) {
             return 0;
         }
 
-        $extra = $workspace->displays()
-            ->whereIn('status', self::liveStatuses())
-            ->orderBy('created_at')
-            ->orderBy('id')
-            ->get()
-            ->skip(1);
+        $extra = $this->live($workspace)->skip($limit);
 
         foreach ($extra as $display) {
             $display->update(['status' => DisplayStatus::DEACTIVATED, 'paused_for_plan' => true]);
@@ -66,6 +73,7 @@ class FreePlanDisplayLimit
         if ($extra->isNotEmpty()) {
             logger()->info('Free plan: displays paused', [
                 'workspace_id' => $workspace->id,
+                'limit' => $limit,
                 'display_ids' => $extra->pluck('id')->values()->all(),
             ]);
         }
@@ -74,21 +82,28 @@ class FreePlanDisplayLimit
     }
 
     /**
-     * Bring back every display the free plan paused, once the workspace has Pro. Displays paused
-     * by hand stay paused.
+     * Bring back the displays the plan paused, as far as the limit allows: all of them once the
+     * workspace has paid Pro, up to three for a non-profit. Oldest first. Displays paused by hand
+     * stay paused.
      *
      * @return int how many displays came back
      */
     public function release(Workspace $workspace): int
     {
-        if ($this->applies($workspace)) {
+        $limit = $this->limit($workspace);
+        $room = $limit === null ? PHP_INT_MAX : max(0, $limit - $this->live($workspace)->count());
+
+        if ($room === 0) {
             return 0;
         }
 
         $waiting = $workspace->displays()
             ->where('paused_for_plan', true)
             ->withCount('devices')
-            ->get();
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get()
+            ->take($room);
 
         foreach ($waiting as $display) {
             $display->update(['status' => $this->resumedStatus($display), 'paused_for_plan' => false]);
@@ -98,7 +113,8 @@ class FreePlanDisplayLimit
     }
 
     /**
-     * Swap which display is the free one: the chosen display comes back, the live one is paused.
+     * Bring back a paused display. When the workspace is at its limit, the most recently created
+     * live display is paused to make room.
      */
     public function makeActive(Display $display): void
     {
@@ -108,16 +124,13 @@ class FreePlanDisplayLimit
             return;
         }
 
-        if (! $this->applies($workspace)) {
-            $this->release($workspace);
+        $limit = $this->limit($workspace);
 
-            return;
-        }
-
-        DB::transaction(function () use ($workspace, $display) {
-            $workspace->displays()
-                ->whereIn('status', self::liveStatuses())
-                ->update(['status' => DisplayStatus::DEACTIVATED, 'paused_for_plan' => true]);
+        DB::transaction(function () use ($workspace, $display, $limit) {
+            $live = $this->live($workspace);
+            if ($limit !== null && $live->count() >= $limit) {
+                $live->skip($limit - 1)->each(fn (Display $d) => $d->update(['status' => DisplayStatus::DEACTIVATED, 'paused_for_plan' => true]));
+            }
 
             $display->loadCount('devices');
             $display->update(['status' => $this->resumedStatus($display), 'paused_for_plan' => false]);
@@ -125,24 +138,41 @@ class FreePlanDisplayLimit
     }
 
     /**
-     * Whether a free workspace already has its one live display, other than this one.
+     * Whether the workspace already has as many live displays as its plan allows, not counting
+     * this one.
      */
     public function hasOtherLiveDisplay(Display $display): bool
     {
-        return $display->workspace
-            && $this->applies($display->workspace)
-            && $display->workspace->displays()
+        $workspace = $display->workspace;
+        $limit = $workspace ? $this->limit($workspace) : null;
+
+        return $limit !== null
+            && $workspace->displays()
                 ->whereKeyNot($display->id)
                 ->whereIn('status', self::liveStatuses())
-                ->exists();
+                ->count() >= $limit;
     }
 
     /**
-     * How many displays the free plan has paused in this workspace, while it is on the free plan.
+     * How many displays the plan has paused in this workspace, while a limit holds.
      */
     public function pausedCount(Workspace $workspace): int
     {
         return $this->applies($workspace) ? $workspace->displays()->where('paused_for_plan', true)->count() : 0;
+    }
+
+    /**
+     * The live displays, oldest first.
+     *
+     * @return Collection<int, Display>
+     */
+    private function live(Workspace $workspace): Collection
+    {
+        return $workspace->displays()
+            ->whereIn('status', self::liveStatuses())
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get();
     }
 
     /**

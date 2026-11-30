@@ -232,9 +232,11 @@ class OverviewController extends Controller
             $notices[] = [
                 'tone' => 'danger', 'tag' => 'Paused',
                 'title' => $paused === 1 ? '1 display is paused' : "{$paused} displays are paused",
-                'body' => $workspace->subscriptions()->exists()
-                    ? 'Pro ended for this workspace. The free plan keeps your first display on. Upgrade and the others come back by themselves.'
-                    : 'The free plan keeps your first display on. Upgrade and the others come back by themselves.',
+                'body' => ($workspace->pro_until !== null || $workspace->subscriptions()->exists() ? 'Pro ended for this workspace. ' : '')
+                    .($workspace->displayLimit() > 1
+                        ? "Your plan keeps {$workspace->displayLimit()} displays on."
+                        : 'The free plan keeps your first display on.')
+                    .' Upgrade and the others come back by themselves.',
                 'cta' => 'Upgrade to Pro', 'href' => route('billing.index'), 'upgrade' => 'displays',
             ];
         }

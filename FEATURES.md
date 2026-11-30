@@ -485,3 +485,20 @@ no charge per team member.
 - Meeting boards
 - Team collaboration — shared workspaces with Owner / Admin / Member roles, at no cost per user
 - Priority support
+
+### Non-profit
+- Pro for free with up to 3 displays, set by an admin. Another display asks them to upgrade to paid
+  Pro, as the free plan does after its first display; more than 3 live displays are paused, oldest kept
+- The Billing page shows "Pro for free, up to 3 displays" and still offers paid Pro
+
+### Pro for a time
+- An admin gives Pro until a date, without a subscription or a card (14, 30 or 90 days, or any date)
+- After the date the workspace is on the free plan: the scheduled catch-up pauses the extra displays.
+  The Billing page shows the end date and offers paid Pro
+
+### Admin plan settings
+- Per workspace one billing mode: Lemon Squeezy, Manually billed, Unlimited, Non-profit or Pro for a
+  time. Changing it moves the displays along: a higher limit brings paused displays back, a lower one
+  pauses the extra ones (taking someone off Unlimited works like a subscription that ended)
+- An "Agreed plan" label (Community, Pro or Enterprise) as a note for admins, shown next to the plan
+  on the workspace page and in the list; it changes nothing

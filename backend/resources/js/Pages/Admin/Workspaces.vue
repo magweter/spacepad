@@ -6,6 +6,7 @@ import PortalShell from '../../Components/PortalShell.vue';
 import Icon from '../../Components/Icon.vue';
 import Card from '../../DesignSystem/Card.vue';
 import PlanChip from './Partials/PlanChip.vue';
+import Chip from '../../DesignSystem/Chip.vue';
 import AdminTabs from './Partials/AdminTabs.vue';
 import WorkspacePagination from './Partials/WorkspacePagination.vue';
 
@@ -51,7 +52,7 @@ const fieldClass = 'rounded-md border border-line bg-surface px-3 py-2 text-[13p
                         <span class="tabular-nums text-ink-3">{{ w.displays }}</span>
                         <span class="tabular-nums text-ink-3">{{ w.boards }}</span>
                         <span class="tabular-nums text-ink-3">{{ w.units }}</span>
-                        <span><PlanChip :plan="w.plan" /></span>
+                        <span class="flex flex-wrap items-center gap-1"><PlanChip :plan="w.plan" /><Chip v-if="w.planLabel" tone="neutral">Agreed: {{ w.planLabel }}</Chip></span>
                         <span class="tabular-nums text-ink-3">{{ w.mrr ?? '-' }}</span>
                         <span class="whitespace-nowrap tabular-nums text-ink-3">{{ w.created ?? '-' }}</span>
                         <span class="flex items-center gap-3">

@@ -10,6 +10,7 @@ use App\Support\AdminPage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -118,6 +119,7 @@ class AdminWorkspaceController extends Controller
                 'boards' => (int) $workspace->boards_count,
                 'units' => $workspace->getTotalUsageCount(),
                 'plan' => self::planBadge($workspace, (int) $workspace->displays_count),
+                'planLabel' => Workspace::PLAN_LABELS[$workspace->plan_label] ?? null,
                 'mrr' => $mrr === null ? null : '$'.number_format($mrr, 2),
                 'created' => $workspace->created_at?->format('Y-m-d'),
                 'url' => route('admin.workspaces.show', $workspace),
@@ -183,6 +185,7 @@ class AdminWorkspaceController extends Controller
                     'url' => route('admin.users.show', $owner),
                 ] : null,
                 'plan' => self::planBadge($workspace),
+                'planLabel' => Workspace::PLAN_LABELS[$workspace->plan_label] ?? null,
                 'hasLiveSubscription' => (bool) $workspace->liveSubscription(),
                 'advertisement' => (bool) $workspace->advertisement_enabled,
             ],
@@ -198,7 +201,18 @@ class AdminWorkspaceController extends Controller
                 'endsAt' => $analyticsRow->subscription_ends_at ?? null,
             ] : null,
             'billing' => [
-                'mode' => $workspace->is_manually_billed ? 'manual' : ($workspace->is_unlimited ? 'unlimited' : 'lemon_squeezy'),
+                'mode' => match (true) {
+                    (bool) $workspace->is_manually_billed => 'manual',
+                    (bool) $workspace->is_unlimited => 'unlimited',
+                    (bool) $workspace->is_nonprofit => 'nonprofit',
+                    $workspace->pro_until !== null => 'granted',
+                    default => 'lemon_squeezy',
+                },
+                'proUntil' => $workspace->pro_until?->format('Y-m-d'),
+                'proEnded' => $workspace->pro_until?->isPast() ?? false,
+                'planLabel' => $workspace->plan_label,
+                'planLabels' => collect(Workspace::PLAN_LABELS)->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values()->all(),
+                'nonprofitDisplays' => Workspace::NONPROFIT_DISPLAYS,
                 'unitPrice' => $workspace->manual_billing_unit_price === null ? '' : (string) $workspace->manual_billing_unit_price,
                 'ownerId' => $owner?->id,
                 'globalUnitPrice' => $globalUnitPrice === null ? null : (string) $globalUnitPrice,
@@ -242,10 +256,14 @@ class AdminWorkspaceController extends Controller
     /**
      * Set how this workspace is billed.
      *
-     * Three modes, exactly one at a time. Lemon Squeezy is the default. A manually billed
+     * Five modes, exactly one at a time. Lemon Squeezy is the default. A manually billed
      * workspace is invoiced through our own accounting: it gets Pro without a subscription,
      * and its MRR is computed locally from usage at the unit price set here. An unlimited
-     * workspace gets Pro for free (a non-profit deal, a test account) and is never charged.
+     * workspace gets Pro for free (a test account) and is never charged. A non-profit gets Pro
+     * for free with up to three displays. Pro for a time gives Pro until a date, without a
+     * card, after which the workspace is on the free plan again.
+     *
+     * The plan label is only a note of what was agreed; it changes nothing.
      *
      * The two flags used to be set independently, and manual billing wins when both are on
      * (see Workspace::billingStatus()), so a free workspace marked manual quietly showed a
@@ -256,7 +274,9 @@ class AdminWorkspaceController extends Controller
         $this->checkAdminAccess();
 
         $validated = $request->validate([
-            'billing_mode' => ['required', Rule::in(['lemon_squeezy', 'manual', 'unlimited'])],
+            'billing_mode' => ['required', Rule::in(['lemon_squeezy', 'manual', 'unlimited', 'nonprofit', 'granted'])],
+            'pro_until' => ['nullable', 'required_if:billing_mode,granted', 'date'],
+            'plan_label' => ['nullable', Rule::in(array_keys(Workspace::PLAN_LABELS))],
             'manual_billing_unit_price' => ['nullable', 'numeric', 'min:0', 'max:99999.99'],
             'billing_owner_user_id' => ['nullable', 'string', 'exists:users,id'],
         ]);
@@ -275,6 +295,10 @@ class AdminWorkspaceController extends Controller
         $workspace->update([
             'is_manually_billed' => $mode === 'manual',
             'is_unlimited' => $mode === 'unlimited',
+            'is_nonprofit' => $mode === 'nonprofit',
+            // Until the end of the chosen day.
+            'pro_until' => $mode === 'granted' ? Carbon::parse($validated['pro_until'])->endOfDay() : null,
+            'plan_label' => $validated['plan_label'] ?? null,
             'manual_billing_unit_price' => $price === '' ? null : $price,
             'billing_owner_user_id' => $owner ?? $workspace->billing_owner_user_id,
         ]);
@@ -283,6 +307,8 @@ class AdminWorkspaceController extends Controller
             'workspace_id' => $workspace->id,
             'admin_id' => Auth::id(),
             'billing_mode' => $mode,
+            'pro_until' => $workspace->pro_until?->toIso8601String(),
+            'plan_label' => $workspace->plan_label,
             'manual_billing_unit_price' => $workspace->manual_billing_unit_price,
             'billing_owner_user_id' => $workspace->billing_owner_user_id,
         ]);
@@ -333,7 +359,9 @@ class AdminWorkspaceController extends Controller
      */
     private function refreshAnalyticsBilling(Workspace $workspace): void
     {
-        if (! $workspace->is_manually_billed && ! $workspace->is_unlimited) {
+        // A Lemon Squeezy subscription (also one a non-profit took out) is left to the refresh.
+        if (! $workspace->is_manually_billed && ! $workspace->is_unlimited
+            && ($workspace->subscribed() || (! $workspace->is_nonprofit && $workspace->pro_until === null))) {
             return;
         }
 
@@ -377,6 +405,8 @@ class AdminWorkspaceController extends Controller
             $status === 'none' => ['key' => 'free', 'label' => 'Free'],
             $status === 'manual' => ['key' => 'manual', 'label' => 'Manually billed'],
             $status === 'unlimited' => ['key' => 'unlimited', 'label' => 'Unlimited'],
+            $status === 'nonprofit' => ['key' => 'nonprofit', 'label' => 'Non-profit'],
+            $status === 'granted' => ['key' => 'granted', 'label' => 'Pro until '.$workspace->pro_until->format('j M')],
             $status === 'on_trial' => ['key' => 'trial', 'label' => 'Pro trial'],
             $status === 'active' && $displays > self::ENTERPRISE_DISPLAYS => ['key' => 'enterprise', 'label' => 'Enterprise'],
             $status === 'active' => ['key' => 'pro', 'label' => 'Pro'],

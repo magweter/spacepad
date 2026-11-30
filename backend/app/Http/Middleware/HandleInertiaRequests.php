@@ -78,7 +78,8 @@ class HandleInertiaRequests extends Middleware
             'names' => $paused->take(5)->map(fn ($d) => $d->display_name ?: $d->name)->values()->all(),
             // A trial or subscription that ended, as opposed to a workspace that never had Pro
             // (two free workspaces combined).
-            'proEnded' => $workspace->subscriptions()->exists(),
+            'proEnded' => $workspace->pro_until !== null || $workspace->subscriptions()->exists(),
+            'limit' => $workspace->displayLimit(),
             'displaysUrl' => route('displays.index'),
             // Signing in starts a new session, so the popup shows once after every sign-in.
             'session' => substr(hash('sha256', $request->session()->getId()), 0, 12),

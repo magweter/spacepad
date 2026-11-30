@@ -11,6 +11,7 @@ const props = defineProps({ billing: Object, urls: Object });
 defineEmits(['manage']);
 
 const plan = computed(() => {
+    if (props.billing.grant?.kind === 'nonprofit') return 'Non-profit';
     if (!props.billing.hasPro) return 'Free';
     return props.billing.selfHosted ? 'Self-hosted Pro' : 'Pro';
 });
@@ -50,6 +51,17 @@ const trialTitle = computed(() => {
                 {{ plural(billing.usage.total, 'unit') }} at {{ money(billing.unitPrice) }} =
                 <strong class="font-semibold text-white">{{ money(billing.monthlyCost) }} per month</strong>
             </span>
+        </div>
+
+        <div v-if="billing.grant" class="flex flex-col gap-0.5 border-t border-navy-700 pt-3 text-[13px]">
+            <template v-if="billing.grant.kind === 'nonprofit'">
+                <span class="font-semibold">Pro for free, up to {{ billing.grant.displays }} displays</span>
+                <span class="text-xs text-on-navy-2">For more displays, upgrade to paid Pro. Everything you set up stays as it is.</span>
+            </template>
+            <template v-else>
+                <span class="font-semibold">Pro for free until {{ billing.grant.until }}</span>
+                <span class="text-xs text-on-navy-2">After that the workspace is on the free plan with one display. Upgrade to keep Pro.</span>
+            </template>
         </div>
 
         <div v-if="billing.trial" class="flex flex-col gap-0.5 border-t border-navy-700 pt-3 text-[13px]">
