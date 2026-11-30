@@ -33,7 +33,7 @@ class EnterpriseInterest extends Notification
     public function toMail(object $notifiable): MailMessage
     {
         return (new SpacepadMail)
-            ->subject("Enterprise interest: {$this->workspaceName}")
+            ->subject("{$this->requesterName} from {$this->workspaceName} is interested in Spacepad Enterprise")
             ->title("Enterprise interest from {$this->workspaceName}")
             ->line("{$this->requesterName} ({$this->requesterEmail}) is starting the Pro trial for {$this->workspaceName} and would like to hear about Enterprise.")
             ->line("The workspace has {$this->displays} ".($this->displays === 1 ? 'display' : 'displays').' so far.')

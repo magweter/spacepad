@@ -27,7 +27,7 @@ class WorkspaceJoinApproved extends Notification
     public function toMail(object $notifiable): MailMessage
     {
         return (new SpacepadMail)
-            ->subject("You're in: {$this->workspaceName} on Spacepad")
+            ->subject("You joined {$this->workspaceName} on Spacepad")
             ->title("You joined {$this->workspaceName}")
             ->line("Your request to join {$this->workspaceName} was approved. You see the same rooms, displays and boards as your colleagues now.")
             ->action('Open Spacepad', $this->url)
