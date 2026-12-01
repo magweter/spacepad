@@ -122,16 +122,6 @@ class DisplaySettingSections
     }
 
     /**
-     * The keys of a section that a profile can own, as key => type.
-     *
-     * @return array<string, string>
-     */
-    public static function profileKeys(string $section): array
-    {
-        return self::all()[$section]['profile_keys'] ?? [];
-    }
-
-    /**
      * The keys that make a section count as "own settings": the profile-owned keys plus any legacy
      * keys that older displays may still carry.
      *
@@ -163,19 +153,5 @@ class DisplaySettingSections
         }
 
         return $keys;
-    }
-
-    /**
-     * The section a profile-owned key belongs to, or null when the key is not profile-owned.
-     */
-    public static function sectionForKey(string $key): ?string
-    {
-        foreach (self::all() as $section => $definition) {
-            if (array_key_exists($key, $definition['profile_keys'])) {
-                return $section;
-            }
-        }
-
-        return null;
     }
 }

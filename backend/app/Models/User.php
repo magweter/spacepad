@@ -174,14 +174,6 @@ class User extends Authenticatable
     }
 
     /**
-     * Get all workspaces this user has access to
-     */
-    public function accessibleWorkspaces()
-    {
-        return $this->workspaces()->get();
-    }
-
-    /**
      * Create the account for someone accepting a workspace invitation.
      *
      * Possession of the invitation token proves control of the mailbox, which is the same
@@ -215,11 +207,6 @@ class User extends Authenticatable
         }
 
         return $user;
-    }
-
-    public function hasAnyDisplay(): bool
-    {
-        return $this->displays()->count() > 0;
     }
 
     public function hasAnyAccount(): bool
@@ -376,14 +363,6 @@ class User extends Authenticatable
     public function hasProForWorkspace(Workspace $workspace): bool
     {
         return $workspace->hasPro();
-    }
-
-    /**
-     * Check if the user should be treated as a business user
-     */
-    public function isBusinessUser(): bool
-    {
-        return $this->usage_type === UsageType::BUSINESS;
     }
 
     /**

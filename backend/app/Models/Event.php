@@ -88,27 +88,6 @@ class Event extends Model
     }
 
     /**
-     * Check if event is currently active
-     */
-    public function isActive(): bool
-    {
-        $now = now();
-
-        return $this->start <= $now && $this->end > $now;
-    }
-
-    /**
-     * Check if event is upcoming (starts within next hour)
-     */
-    public function isUpcoming(): bool
-    {
-        $now = now();
-        $nextHour = $now->copy()->addHour();
-
-        return $this->start > $now && $this->start <= $nextHour;
-    }
-
-    /**
      * Check in to this event
      */
     public function checkIn(): void
@@ -116,14 +95,6 @@ class Event extends Model
         $this->update([
             'checked_in_at' => now(),
         ]);
-    }
-
-    /**
-     * Get unique identifier for external events
-     */
-    public function getUniqueKey(): string
-    {
-        return $this->external_id ?? $this->id;
     }
 
     /**

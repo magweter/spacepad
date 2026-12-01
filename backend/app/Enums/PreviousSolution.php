@@ -32,12 +32,4 @@ enum PreviousSolution: string
             self::OTHER => 'Something else',
         };
     }
-
-    /**
-     * Another room booking product, as opposed to nothing or just a calendar.
-     */
-    public function isProduct(): bool
-    {
-        return ! in_array($this, [self::NOTHING, self::CALENDAR_ONLY, self::OTHER], true);
-    }
 }

@@ -4,11 +4,9 @@ namespace App\Http\Controllers\Auth;
 
 use App\Enums\OAuthDriver;
 use App\Events\UserRegistered;
-use App\Http\Requests\Auth\OAuth2TokenRequest;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
 use Laravel\Socialite\Facades\Socialite;
 use Spatie\GoogleTagManager\GoogleTagManagerFacade as GoogleTagManager;
 
@@ -72,68 +70,6 @@ abstract class SocialAuthController extends AuthController
             return redirect()
                 ->route('login')
                 ->with('error', 'Authentication with '.Str::ucfirst($this->driver).' failed. Please try again.');
-        }
-    }
-
-    /**
-     * @throws \Throwable
-     */
-    public function token(OAuth2TokenRequest $oauthTokenRequest): RedirectResponse
-    {
-        $socialUser = $this->getSocialUserFromToken($oauthTokenRequest);
-
-        $this->validateSocialUser($socialUser);
-        if (! User::isAllowedLogin($socialUser->getEmail())) {
-            return redirect()
-                ->route('login')
-                ->with('error', 'Your organization or email is not allowed to log in.');
-        }
-
-        $user = $this->findOrCreateUser($socialUser);
-
-        return $this->authenticateUser($user);
-    }
-
-    private function getSocialUserFromToken(OAuth2TokenRequest $oauthTokenRequest): mixed
-    {
-        $socialUser = null;
-        $socialiteDriver = Socialite::driver($this->driver);
-
-        try {
-            $token = $oauthTokenRequest->token;
-            $socialUser = $socialiteDriver->userFromToken($token);
-            if (empty($socialUser->getName()) && ! empty($oauthTokenRequest->full_name)) {
-                $socialUser->name = $oauthTokenRequest->full_name;
-            }
-        } catch (\Exception $e) {
-            report($e);
-            logger()->error('Something went wrong during OAuth2 authentication', [
-                'provider' => $this->driver,
-                'exception' => $e,
-            ]);
-        }
-
-        return $socialUser;
-    }
-
-    /**
-     * @throws \Throwable
-     */
-    private function validateSocialUser($socialUser): void
-    {
-        if (empty($socialUser) ||
-            empty($socialUser->getId()) ||
-            empty($socialUser->getName()) ||
-            empty($socialUser->getEmail())) {
-            logger()->error('One or more required properties were empty during OAuth2 authentication', [
-                'provider' => $this->driver,
-                'user_id' => $socialUser?->getId(),
-            ]);
-
-            throw_if(empty($socialUser), ValidationException::withMessages(['token' => ['required']]));
-            throw_if(empty($socialUser->getId()), ValidationException::withMessages(['id' => ['required']]));
-            throw_if(empty($socialUser->getName()), ValidationException::withMessages(['name' => ['required']]));
-            throw_if(empty($socialUser->getEmail()), ValidationException::withMessages(['email' => ['required']]));
         }
     }
 

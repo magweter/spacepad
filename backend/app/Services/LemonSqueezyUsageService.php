@@ -99,22 +99,6 @@ class LemonSqueezyUsageService
         return $response->successful();
     }
 
-    /**
-     * Quantity-based billing.
-     */
-    public function setQuantity(string $subscriptionItemId, int $quantity): bool
-    {
-        return $this->quantityResponse($subscriptionItemId, $quantity)->successful();
-    }
-
-    /**
-     * Metered billing.
-     */
-    public function recordUsage(string $subscriptionItemId, int $quantity): bool
-    {
-        return $this->usageResponse($subscriptionItemId, $quantity)->successful();
-    }
-
     private function quantityResponse(string $subscriptionItemId, int $quantity): Response
     {
         return $this->request()->patch(self::BASE."/subscription-items/{$subscriptionItemId}", [

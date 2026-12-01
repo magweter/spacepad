@@ -26,20 +26,6 @@ class ImageService
     ];
 
     /**
-     * Get all available default backgrounds
-     */
-    public function getDefaultBackgrounds(): array
-    {
-        return array_map(function ($path, $key) {
-            return [
-                'key' => $key,
-                'url' => asset($path),
-                'path' => $path,
-            ];
-        }, self::DEFAULT_BACKGROUNDS, array_keys(self::DEFAULT_BACKGROUNDS));
-    }
-
-    /**
      * Get the logo URL for a display
      */
     public function getLogoUrl(Display $display): ?string
@@ -337,21 +323,6 @@ class ImageService
         }
 
         return $this->fileResponse(Storage::disk('public')->path($path));
-    }
-
-    /**
-     * Get the logo URL for a board
-     */
-    public function getBoardLogoUrl(Board $board): ?string
-    {
-        if (! $board->logo) {
-            return null;
-        }
-
-        // Add version parameter based on when logo was last updated
-        $version = $board->updated_at->timestamp;
-
-        return url('boards/'.$board->id.'/images/logo').'?v='.$version;
     }
 
     /**
