@@ -288,6 +288,10 @@ class OutlookService
             'token' => $tokenData['access_token'],
             'token_expires_at' => now()->addSeconds($tokenData['expires_in'])->subSeconds(5),
             'refresh_token' => $tokenData['refresh_token'] ?? $outlookAccount->refresh_token,
+            // A refresh that works shows the sign-in is fine again. Requests keep using an account
+            // in error, so without this one failed refresh would flag it for good while its rooms
+            // keep loading, and the portal would keep asking to sign in again.
+            'status' => AccountStatus::CONNECTED,
         ]);
     }
 
