@@ -156,3 +156,20 @@ test('each meeting carries its details for the timeline', function () {
             ->where('rooms.0.events.0.joinUrl', 'https://teams.microsoft.com/l/meetup-join/abc')
             ->where('rooms.0.events.0.checkedIn', false));
 });
+
+test('a setup step can be ticked off by hand and unticked again', function () {
+    $user = User::factory()->active()->create();
+
+    $this->actingAs($user)->post(route('setup-steps.toggle', 'board'))->assertRedirect();
+    $this->actingAs($user)->get(route('dashboard'))
+        ->assertInertia(fn (Assert $page) => $page->where('skippedSteps', ['board'])->where('checklist.board', false));
+
+    $this->actingAs($user)->post(route('setup-steps.toggle', 'board'))->assertRedirect();
+    expect($user->primaryWorkspace()->fresh()->skipped_setup_steps)->toBe([]);
+});
+
+test('only the steps of the list can be ticked off', function () {
+    $user = User::factory()->active()->create();
+
+    $this->actingAs($user)->post(route('setup-steps.toggle', 'calendar'))->assertNotFound();
+});

@@ -22,7 +22,7 @@ import AttentionRow from '../../Components/Attention/AttentionRow.vue';
 
 const props = defineProps({
     shell: Object, notices: Array, rooms: Array, checklist: Object, hasPro: Boolean,
-    connectCode: String, cancellation: Object, selfHosted: Object, urls: Object,
+    connectCode: String, cancellation: Object, selfHosted: Object, urls: Object, skippedSteps: Array,
     boards: Object, profiles: Object,
 });
 
@@ -147,7 +147,7 @@ onBeforeUnmount(() => { clearInterval(tick); clearInterval(poll); });
                         <span class="self-start rounded-lg border border-dashed border-offline-border px-3 py-1.5 font-mono text-lg font-semibold tracking-[0.12em]">{{ code }}</span>
                     </div>
                     <QuickActions v-if="rooms.length" :has-pro="hasPro" :can-book="canBook" :urls="urls" />
-                    <FinishSetup :checklist="checklist" :has-pro="hasPro" :urls="urls" />
+                    <FinishSetup :checklist="checklist" :skipped-steps="skippedSteps" :has-pro="hasPro" :urls="urls" />
                     <div v-if="selfHosted" class="sp-card flex flex-col gap-1 px-5 py-[18px] text-[13px]">
                         <h2 class="font-display text-base font-bold tracking-tight">This instance</h2>
                         <span class="text-muted">Version {{ selfHosted.version }}</span>
