@@ -38,6 +38,7 @@ beforeEach(function () {
         '2026_08_04_000002_add_workspace_to_billing_changes.php',
         '2026_08_05_000002_make_billing_change_mrr_nullable.php',
         '2026_08_05_000003_create_analytics_workspaces_table.php',
+        '2026_11_01_000003_add_profile_and_cancellation_to_analytics_workspaces.php',
     ] as $file) {
         $migration = require database_path("migrations/{$file}");
         $migration->up();
@@ -111,7 +112,7 @@ test('removing a display records a decrease', function () {
     expect($change->license_delta)->toBe(-1);
 });
 
-test('a board is weighted 2x in the licence count', function () {
+test('a board is weighted 2x in the license count', function () {
     $user = User::factory()->active()->create();
     $workspace = $user->primaryWorkspace();
 
@@ -155,7 +156,7 @@ test('a shared workspace records its change once, not once per member', function
     expect($changes->pluck('user_id')->unique()->all())->toBe([$owner->id]);
 });
 
-test('handing billing to a colleague is not a licence change', function () {
+test('handing billing to a colleague is not a license change', function () {
     $owner = User::factory()->active()->create();
     $colleague = User::factory()->active()->create();
     $workspace = $owner->primaryWorkspace();

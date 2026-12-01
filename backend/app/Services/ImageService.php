@@ -26,20 +26,6 @@ class ImageService
     ];
 
     /**
-     * Get all available default backgrounds
-     */
-    public function getDefaultBackgrounds(): array
-    {
-        return array_map(function ($path, $key) {
-            return [
-                'key' => $key,
-                'url' => asset($path),
-                'path' => $path,
-            ];
-        }, self::DEFAULT_BACKGROUNDS, array_keys(self::DEFAULT_BACKGROUNDS));
-    }
-
-    /**
      * Get the logo URL for a display
      */
     public function getLogoUrl(Display $display): ?string
@@ -262,6 +248,40 @@ class ImageService
     }
 
     /**
+     * Copy a display's image into a new profile, so the profile owns its own file: removing the
+     * image from the display later must not take it away from the profile, and the other way round.
+     * A bundled default background is a key, not a file, and is returned as it is.
+     */
+    public function copyImageToProfile(string $path, DisplayProfile $profile, string $type): ?string
+    {
+        if (isset(self::DEFAULT_BACKGROUNDS[$path])) {
+            return $path;
+        }
+
+        $folder = match ($type) {
+            'logo' => 'profiles/logos',
+            'background' => 'profiles/backgrounds',
+            'advertisement' => 'profiles/advertisements',
+            default => null,
+        };
+
+        if ($folder === null || ! Storage::disk('public')->exists($path)) {
+            return null;
+        }
+
+        $extension = pathinfo($path, PATHINFO_EXTENSION) ?: 'png';
+        $target = $folder.'/'.$type.'_'.$profile->id.'_'.time().'.'.$extension;
+
+        try {
+            return Storage::disk('public')->copy($path, $target) ? $target : null;
+        } catch (\Exception $e) {
+            report($e);
+
+            return null;
+        }
+    }
+
+    /**
      * Remove a profile's stored image file. Bundled default backgrounds are keys, not files.
      */
     public function removeProfileImageFile(DisplayProfile $profile, string $key): void
@@ -303,21 +323,6 @@ class ImageService
         }
 
         return $this->fileResponse(Storage::disk('public')->path($path));
-    }
-
-    /**
-     * Get the logo URL for a board
-     */
-    public function getBoardLogoUrl(Board $board): ?string
-    {
-        if (! $board->logo) {
-            return null;
-        }
-
-        // Add version parameter based on when logo was last updated
-        $version = $board->updated_at->timestamp;
-
-        return url('boards/'.$board->id.'/images/logo').'?v='.$version;
     }
 
     /**

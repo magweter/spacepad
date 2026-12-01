@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\WorkspaceInvitation;
+use App\Notifications\Messages\SpacepadMail;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
@@ -36,9 +37,9 @@ class WorkspaceInvitationNotification extends Notification
 
     public function toMail(object $notifiable): MailMessage
     {
-        return (new MailMessage)
-            ->subject("{$this->inviterName} invited you to {$this->workspaceName} - ".config('app.name'))
-            ->greeting('Hello! 👋')
+        return (new SpacepadMail)
+            ->subject("{$this->inviterName} invited you to {$this->workspaceName} on ".config('app.name'))
+            ->title("{$this->inviterName} invited you to {$this->workspaceName}")
             ->line("{$this->inviterName} invited you to join the workspace \"{$this->workspaceName}\" on ".config('app.name')." as {$this->roleLabel}.")
             ->line('Joining means you and your colleagues manage the same displays, boards and calendar accounts together.')
             ->action('Accept invitation', $this->acceptUrl)

@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * Historic record of a workspace's licence-count / MRR change.
+ * Historic record of a workspace's license-count / MRR change.
  *
  * Rows are written by RecordBillingChange the instant a workspace's billable usage
  * (displays + boards×2) moves, and the MRR side is filled in afterwards by

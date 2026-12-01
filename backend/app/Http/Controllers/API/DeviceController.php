@@ -72,7 +72,10 @@ class DeviceController extends ApiController
         }
 
         $device->update(['display_id' => $display->id]);
-        $display->update(['status' => DisplayStatus::ACTIVE]);
+        // A display the free plan paused stays paused: pairing a tablet is not an upgrade.
+        if (! $display->isPausedForPlan()) {
+            $display->update(['status' => DisplayStatus::ACTIVE]);
+        }
 
         return $this->success(
             message: 'Successfully changed display.'

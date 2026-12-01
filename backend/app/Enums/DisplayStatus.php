@@ -11,7 +11,7 @@ enum DisplayStatus: string
 
     public function label(): string
     {
-        return match($this) {
+        return match ($this) {
             self::READY => 'Ready',
             self::ACTIVE => 'Active',
             self::DEACTIVATED => 'Deactivated',
@@ -21,7 +21,7 @@ enum DisplayStatus: string
 
     public function color(): string
     {
-        return match($this) {
+        return match ($this) {
             self::READY => 'blue',
             self::ACTIVE => 'green',
             self::DEACTIVATED => 'gray',

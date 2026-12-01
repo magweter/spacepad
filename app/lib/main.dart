@@ -121,6 +121,7 @@ Future<void> main() async {
 
   await dotenv.load(fileName: ".env");
 
+  await ApiService.loadAppVersion();
   await AuthService.instance.initialise();
 
   // Stored the way a real pairing stores them, so the rest of the app cannot tell the

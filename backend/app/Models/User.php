@@ -82,6 +82,7 @@ class User extends Authenticatable
         'dpa_accepted_at',
         'is_admin',
         'skipped_onboarding_at',
+        'onboarding_completed_at',
     ];
 
     /**
@@ -107,6 +108,7 @@ class User extends Authenticatable
         'terms_accepted_at' => 'datetime',
         'dpa_accepted_at' => 'datetime',
         'skipped_onboarding_at' => 'datetime',
+        'onboarding_completed_at' => 'datetime',
         'is_admin' => 'boolean',
     ];
 
@@ -172,14 +174,6 @@ class User extends Authenticatable
     }
 
     /**
-     * Get all workspaces this user has access to
-     */
-    public function accessibleWorkspaces()
-    {
-        return $this->workspaces()->get();
-    }
-
-    /**
      * Create the account for someone accepting a workspace invitation.
      *
      * Possession of the invitation token proves control of the mailbox, which is the same
@@ -213,11 +207,6 @@ class User extends Authenticatable
         }
 
         return $user;
-    }
-
-    public function hasAnyDisplay(): bool
-    {
-        return $this->displays()->count() > 0;
     }
 
     public function hasAnyAccount(): bool
@@ -256,6 +245,14 @@ class User extends Authenticatable
     }
 
     /**
+     * Whether the onboarding wizard is behind this person, finished or skipped.
+     */
+    public function hasFinishedOnboarding(): bool
+    {
+        return $this->onboarding_completed_at !== null || $this->skipped_onboarding_at !== null;
+    }
+
+    /**
      * @deprecated Use Workspace::pullConnectCode(), which also resolves the workspace the
      *             code was generated for.
      *
@@ -268,6 +265,18 @@ class User extends Authenticatable
 
     public function isOnboarded(): bool
     {
+        // A self-hosted instance runs under its license: nobody is onboarded before accepting it,
+        // however they left the wizard.
+        if (config('settings.is_self_hosted') && $this->terms_accepted_at === null) {
+            return false;
+        }
+
+        // Finishing the wizard is onboarding, with or without a calendar: "Just look around"
+        // ends on the overview, and sending that person back to the wizard would loop.
+        if ($this->onboarding_completed_at !== null) {
+            return true;
+        }
+
         // Check if user has accounts OR if any workspace they're a member of has accounts
         $hasAccounts = $this->hasAnyAccount();
 
@@ -299,9 +308,15 @@ class User extends Authenticatable
         return $this->hasOne(UserFeatureFlag::class);
     }
 
-    public function hasAdvertisementFeature(): bool
+    /**
+     * Advertisement is switched on per workspace by an admin (Admin, Workspaces). This asks about
+     * the workspace the user is working in; pass a workspace to ask about another one.
+     */
+    public function hasAdvertisementFeature(?Workspace $workspace = null): bool
     {
-        return (bool) $this->featureFlags?->advertisement;
+        $workspace ??= $this->getSelectedWorkspace();
+
+        return (bool) $workspace?->advertisement_enabled;
     }
 
     /**
@@ -351,14 +366,6 @@ class User extends Authenticatable
     }
 
     /**
-     * Check if the user should be treated as a business user
-     */
-    public function isBusinessUser(): bool
-    {
-        return $this->usage_type === UsageType::BUSINESS;
-    }
-
-    /**
      * Check if the user should be treated as a personal user
      */
     public function isPersonalUser(): bool
@@ -372,11 +379,6 @@ class User extends Authenticatable
      */
     public function shouldUpgradeForCurrentWorkspace(): bool
     {
-        // If user has Pro for current workspace, no upgrade needed
-        if ($this->hasProForCurrentWorkspace()) {
-            return false;
-        }
-
         // Self Hosted: If the user is a personal user, use a soft limit
         if (config('settings.is_self_hosted') && $this->isPersonalUser()) {
             return false;
@@ -388,10 +390,12 @@ class User extends Authenticatable
             return false;
         }
 
-        // Any display in the workspace counts, not only the ones this user created. Billing
-        // is per workspace, and the old creator-scoped check meant an invited member never
-        // saw the upgrade prompt for a workspace that was over the free limit.
-        return $selectedWorkspace->displays()->exists();
+        // One display on the free plan, three for a non-profit, no limit with paid Pro. Any
+        // display in the workspace counts, not only the ones this user created: billing is per
+        // workspace, so an invited member sees the upgrade prompt as well.
+        $limit = $selectedWorkspace->displayLimit();
+
+        return $limit !== null && $selectedWorkspace->displays()->count() >= $limit;
     }
 
     /**

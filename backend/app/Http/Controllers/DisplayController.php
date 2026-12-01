@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\DisplayStatus;
+use App\Enums\FunnelStep;
 use App\Events\UserOnboarded;
 use App\Http\Requests\CreateDisplayRequest;
 use App\Models\CalDAVAccount;
@@ -12,11 +13,15 @@ use App\Models\GoogleAccount;
 use App\Models\OutlookAccount;
 use App\Models\Room;
 use App\Services\CalDAVService;
+use App\Services\FreePlanDisplayLimit;
+use App\Services\Funnel;
 use App\Services\FunnelTracking;
 use App\Services\GoogleService;
 use App\Services\OutlookService;
+use App\Services\RoomDetailsService;
+use App\Support\PortalEvents;
 use Exception;
-use Illuminate\Contracts\View\View;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -26,35 +31,9 @@ class DisplayController extends Controller
     public function __construct(
         protected OutlookService $outlookService,
         protected GoogleService $googleService,
-        protected CalDAVService $caldavService
+        protected CalDAVService $caldavService,
+        protected FreePlanDisplayLimit $freePlan
     ) {}
-
-    public function create(): View
-    {
-        $user = auth()->user();
-        $workspaces = $user->workspaces()->withPivot('role')->get();
-        $selectedWorkspace = $user->getSelectedWorkspace();
-
-        // Filter accounts to show all accounts for the selected workspace (from any workspace member)
-        if ($selectedWorkspace) {
-            $outlookAccounts = OutlookAccount::where('workspace_id', $selectedWorkspace->id)->get();
-            $googleAccounts = GoogleAccount::where('workspace_id', $selectedWorkspace->id)->get();
-            $caldavAccounts = CalDAVAccount::where('workspace_id', $selectedWorkspace->id)->get();
-        } else {
-            // Fallback to user's own accounts if no workspace selected
-            $outlookAccounts = $user->outlookAccounts;
-            $googleAccounts = $user->googleAccounts;
-            $caldavAccounts = $user->caldavAccounts;
-        }
-
-        return view('pages.displays.create', [
-            'outlookAccounts' => $outlookAccounts,
-            'googleAccounts' => $googleAccounts,
-            'caldavAccounts' => $caldavAccounts,
-            'workspaces' => $workspaces,
-            'defaultWorkspace' => $selectedWorkspace ?? $user->primaryWorkspace(),
-        ]);
-    }
 
     /**
      * @throws Exception
@@ -126,18 +105,30 @@ class DisplayController extends Controller
         });
 
         if ($display) {
+            // The floor and seats the provider keeps for the room, from the list the room picker
+            // just fetched. Never a fresh call here: creating a display must not wait on it.
+            app(RoomDetailsService::class)->fillMissing($display, fetch: false);
+
             event(new UserOnboarded($request->user(), $display));
             FunnelTracking::displayCreated($workspace);
         }
 
-        return redirect()->route('dashboard')->with($display ? 'success' : 'error', $display ?
+        // Created from the display setup: carry on with pairing the tablet.
+        if ($display && $request->boolean('from_onboarding')) {
+            Funnel::record(FunnelStep::ONBOARDING_STEP_COMPLETED, $workspace, $request->user(), ['step' => 'room']);
+
+            return redirect()->route('setup.first-display', ['step' => 'tablet', 'display' => $display->id]);
+        }
+
+        return redirect()->route('displays.index', $display ? ['display' => $display->id] : [])->with($display ? 'success' : 'error', $display ?
             'Display created! Now enter the connect code in the app on your tablet to connect it to the display.' :
             'Display could not be created. Please try again later.'
         );
     }
 
     /**
-     * Rename a display: the dashboard-only device name and the room name on the tablet.
+     * Rename a display: the dashboard-only device name, the room name on the tablet and the location
+     * and seat count printed under it.
      *
      * Both were only settable while creating the display, so a room that was renamed, moved or
      * mistyped had to be deleted and set up again — including reconnecting the tablet.
@@ -149,17 +140,91 @@ class DisplayController extends Controller
         $data = $request->validate([
             'name' => 'required|string|max:255',
             'display_name' => 'required|string|max:255',
+            'location' => 'nullable|string|max:64',
+            'capacity' => 'nullable|integer|min:1|max:999',
         ]);
 
-        $display->update($data);
+        // An emptied field clears the value instead of keeping the old one.
+        $display->update([...$data, 'location' => $data['location'] ?? null, 'capacity' => $data['capacity'] ?? null]);
 
         // Bust the kiosk cache so the tablet picks up a new room name without waiting for its
         // next settings poll to happen to land after the write.
         $display->touch();
 
-        return redirect()
-            ->route('displays.configure', $display)
-            ->with('success', 'Display names updated. Changes may take up to 1 minute to appear on your display.');
+        // Back to where it was edited: the configure page, or the Edit window on the Displays page
+        // or the overview (which a free workspace uses too; the configure page is Pro).
+        return back()->with('success', 'Display information updated. Changes may take up to 1 minute to appear on your display.');
+    }
+
+    /**
+     * What the Edit window needs to switch a display's calendar: the workspace's accounts, where
+     * their rooms and calendars come from, and where to connect another account.
+     */
+    public function calendarOptions(Request $request, Display $display): JsonResponse
+    {
+        $this->authorize('update', $display);
+
+        return response()->json([
+            'accounts' => FirstDisplayController::accountsFor($display->workspace),
+            'urls' => [
+                'resources' => route('setup.first-display.resources'),
+                'update' => route('displays.calendar.update', $display),
+                'connect' => route('calendars.index'),
+            ],
+        ]);
+    }
+
+    /**
+     * Point a display at another room or calendar, from the Edit window. Free like the rest of Edit.
+     *
+     * The account must belong to the display's workspace (the same check as creating a display).
+     * The old calendar's webhook subscriptions go; the renewal job subscribes to the new one. The old
+     * calendar is removed once no display uses it, as on delete.
+     */
+    public function updateCalendar(Request $request, Display $display): RedirectResponse
+    {
+        $this->authorize('update', $display);
+
+        $data = $request->validate([
+            'provider' => 'required|string|in:outlook,google,caldav',
+            'account' => 'required|string',
+            'room' => 'required_without:calendar|nullable|string',
+            'calendar' => 'required_without:room|nullable|string',
+        ], [
+            'room.required_without' => 'Pick a room or a calendar.',
+            'calendar.required_without' => 'Pick a room or a calendar.',
+        ]);
+
+        $account = match ($data['provider']) {
+            'outlook' => OutlookAccount::findOrFail($data['account']),
+            'google' => GoogleAccount::findOrFail($data['account']),
+            'caldav' => CalDAVAccount::findOrFail($data['account']),
+        };
+        $this->authorize('view', $account);
+        abort_if($account->workspace_id !== null && $account->workspace_id !== $display->workspace_id, 403,
+            'This calendar account does not belong to the workspace of this display.');
+
+        $data = array_filter($data, fn ($v) => $v !== null && $v !== '');
+        $old = $display->calendar;
+
+        DB::transaction(function () use ($display, $data) {
+            $calendar = $this->createCalendar($data, $display->workspace);
+            if ($calendar->id === $display->calendar_id) {
+                return;
+            }
+
+            $display->eventSubscriptions()->delete();
+            $display->update(['calendar_id' => $calendar->id, 'last_sync_at' => null]);
+        });
+
+        $display->refresh();
+        if ($old && $old->id !== $display->calendar_id && $old->displays()->count() === 0) {
+            $old->delete();
+        }
+        PortalEvents::forget($display);
+        $display->touch();
+
+        return back()->with('success', 'Calendar changed. The tablet shows the new room within a minute.');
     }
 
     public function updateStatus(Request $request, Display $display): RedirectResponse
@@ -170,14 +235,32 @@ class DisplayController extends Controller
             'status' => 'required|in:active,deactivated',
         ]);
 
-        $display->update(['status' => $data['status']]);
+        if ($data['status'] === DisplayStatus::ACTIVE->value && $this->freePlan->hasOtherLiveDisplay($display)) {
+            return $this->backTo($request, $display)
+                ->with('error', 'The free plan has one active display. Upgrade to Pro to use more.');
+        }
 
-        return redirect()
-            ->route('dashboard')
+        // Paused or resumed by hand: no longer the free plan's doing, so Pro does not bring it back.
+        $display->update(['status' => $data['status'], 'paused_for_plan' => false]);
+
+        return $this->backTo($request, $display)
             ->with('status', 'Display status has been changed.');
     }
 
-    public function delete(Display $display): RedirectResponse
+    /**
+     * On the free plan, pick which display is the active one. The current one waits for Pro.
+     */
+    public function makeActive(Request $request, Display $display): RedirectResponse
+    {
+        $this->authorize('update', $display);
+
+        $this->freePlan->makeActive($display);
+
+        return $this->backTo($request, $display)
+            ->with('success', 'This display is now the active one.');
+    }
+
+    public function delete(Request $request, Display $display): RedirectResponse
     {
         $this->authorize('delete', $display);
 
@@ -193,9 +276,33 @@ class DisplayController extends Controller
             $calendar->delete();
         }
 
-        return redirect()
-            ->route('dashboard')
+        // Back where it was deleted, without the details window of a display that is gone.
+        return $this->backTo($request, null)
             ->with('status', 'Display has successfully been deleted.');
+    }
+
+    /**
+     * Back to the page the action came from (the overview, the Displays page), never somewhere
+     * else. The Displays page keeps the open display in ?display=; after a delete that is dropped.
+     * Without a usable referrer (a direct request), the Displays page.
+     */
+    private function backTo(Request $request, ?Display $display): RedirectResponse
+    {
+        $fallback = route('displays.index', $display ? ['display' => $display->id] : []);
+        $previous = $request->headers->get('referer');
+
+        if (! $previous || ! str_starts_with($previous, rtrim(config('app.url'), '/')) && parse_url($previous, PHP_URL_HOST) !== $request->getHost()) {
+            return redirect()->to($fallback);
+        }
+
+        if ($display === null) {
+            $parts = parse_url($previous);
+            parse_str($parts['query'] ?? '', $query);
+            unset($query['display']);
+            $previous = strtok($previous, '?').($query ? '?'.http_build_query($query) : '');
+        }
+
+        return redirect()->to($previous);
     }
 
     private function createCalendar(array $validatedData, $workspace): Calendar

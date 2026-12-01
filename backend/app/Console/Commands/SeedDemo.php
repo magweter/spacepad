@@ -62,7 +62,7 @@ class SeedDemo extends Command
             ]);
 
             // Pro either way: the hosted service reads the workspace flag, a self-hosted instance
-            // without a licence treats a personal account as exempt.
+            // without a license treats a personal account as exempt.
             $workspace = $user->primaryWorkspace();
             $workspace->update(['is_unlimited' => true]);
 

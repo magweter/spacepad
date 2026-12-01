@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\AccountStatus;
 use App\Enums\GoogleBookingMethod;
 use App\Enums\PermissionType;
+use App\Exceptions\CalendarAccountMismatch;
 use App\Models\Calendar;
 use App\Models\Display;
 use App\Models\EventSubscription;
@@ -43,7 +44,15 @@ class GoogleService
      *
      * @throws Exception
      */
-    public function authenticateGoogleAccount(string $authCode, PermissionType $permissionType = PermissionType::READ, ?GoogleBookingMethod $bookingMethod = null, ?Workspace $workspace = null): GoogleAccount
+    /**
+     * Exchange the sign-in code and save the account. Signing in again ($reconnect) updates that
+     * account and only accepts the same Google account. Otherwise the same Google account in the
+     * same workspace is one account, whoever of its members connects it: it is updated, never
+     * added a second time, and keeps its booking method unless a new one is given.
+     *
+     * @throws CalendarAccountMismatch
+     */
+    public function authenticateGoogleAccount(string $authCode, PermissionType $permissionType = PermissionType::READ, ?GoogleBookingMethod $bookingMethod = null, ?Workspace $workspace = null, ?GoogleAccount $reconnect = null): GoogleAccount
     {
         $accessToken = $this->client->fetchAccessTokenWithAuthCode($authCode);
         if (Arr::exists($accessToken, 'error')) {
@@ -61,55 +70,37 @@ class GoogleService
         // and such rows are invisible to every workspace-scoped query and policy.
         $workspaceId = ($workspace ?? auth()->user()->getSelectedWorkspace())?->id;
 
-        // Save the user's Google account and tokens in the database
-        return GoogleAccount::updateOrCreate(
-            [
-                'user_id' => auth()->id(),
-                'google_id' => $googleUserInfo->id,
-                'workspace_id' => $workspaceId,
-            ],
-            [
-                'user_id' => auth()->id(),
-                'workspace_id' => $workspaceId,
-                'email' => $googleUserInfo->email,
-                'name' => $googleUserInfo->name,
-                'avatar' => $googleUserInfo->picture,
-                'hosted_domain' => $googleUserInfo->hd,
-                'token' => $accessToken['access_token'],
-                'refresh_token' => $accessToken['refresh_token'] ?? null,
-                'token_expires_at' => now()->addSeconds($accessToken['expires_in']),
-                'status' => AccountStatus::CONNECTED,
-                'permission_type' => $permissionType,
-                'booking_method' => $bookingMethod,
-            ]
-        );
-    }
-
-    /**
-     * Determine if a Google account is personal or business
-     */
-    public function isGoogleBusiness(GoogleAccount $account): bool
-    {
-        $this->ensureAuthenticated($account);
-
-        try {
-            $googleService = new Oauth2($this->client);
-            $googleUserInfo = $googleService->userinfo->get();
-
-            // Check if it's a Gmail account
-            $isGmail = str_ends_with(strtolower($googleUserInfo->email), '@gmail.com') ||
-                str_ends_with(strtolower($googleUserInfo->email), '@googlemail.com');
-
-            // If it's not Gmail and has a hosted domain, it's a business account
-            return ! $isGmail && isset($googleUserInfo->hd);
-        } catch (Exception $e) {
-            logger()->error('Error checking Google account type', [
-                'error' => $e->getMessage(),
-                'trace' => $e->getTraceAsString(),
-            ]);
-
-            return false;
+        if ($reconnect && $reconnect->google_id !== $googleUserInfo->id) {
+            throw CalendarAccountMismatch::for($reconnect->email, $googleUserInfo->email);
         }
+
+        $account = $reconnect ?? GoogleAccount::query()
+            ->where('google_id', $googleUserInfo->id)
+            ->where('workspace_id', $workspaceId)
+            ->oldest()
+            ->first();
+
+        $account ??= new GoogleAccount(['user_id' => auth()->id(), 'workspace_id' => $workspaceId]);
+
+        // Save the user's Google account and tokens in the database
+        $account->fill([
+            'google_id' => $googleUserInfo->id,
+            'email' => $googleUserInfo->email,
+            'name' => $googleUserInfo->name,
+            'avatar' => $googleUserInfo->picture,
+            'hosted_domain' => $googleUserInfo->hd,
+            'token' => $accessToken['access_token'],
+            'refresh_token' => $accessToken['refresh_token'] ?? null,
+            'token_expires_at' => now()->addSeconds($accessToken['expires_in']),
+            'status' => AccountStatus::CONNECTED,
+            'permission_type' => $permissionType,
+        ]);
+        if ($bookingMethod !== null || ! $account->exists) {
+            $account->booking_method = $bookingMethod;
+        }
+        $account->save();
+
+        return $account;
     }
 
     /**

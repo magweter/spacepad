@@ -28,7 +28,7 @@ class EventController extends ApiController
 
         $permission = $this->displayService->validateDisplayPermission($device->display_id, $device->id);
         if (! $permission->permitted) {
-            return $this->error(message: $permission->message, code: $permission->code);
+            return $this->permissionError($permission);
         }
 
         try {

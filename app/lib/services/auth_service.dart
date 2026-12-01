@@ -20,10 +20,6 @@ class AuthService {
     _sharedPrefs = await SharedPreferences.getInstance();
   }
 
-  Future<void> setBaseUrl(String url) async {
-    await ApiService.setBaseUrl(url);
-  }
-
   Future<void> login(String code, String uid, String name) async {
     Map result = await ApiService.post('auth/login', {
       "code" : code,
@@ -62,14 +58,6 @@ class AuthService {
         await signOut();
       }
     }
-  }
-
-  Future<void> changeDisplay(Map body) async {
-    Map result = await ApiService.put('devices/display', body);
-
-    Map data = result['data'];
-
-    currentDevice.value = DeviceModel.fromJson(data);
   }
 
   Future<void> signOut() async {

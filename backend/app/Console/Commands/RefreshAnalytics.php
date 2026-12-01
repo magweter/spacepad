@@ -2,8 +2,11 @@
 
 namespace App\Console\Commands;
 
+use App\Enums\OnboardingQuestion;
+use App\Enums\RoomsEstimate;
 use App\Enums\WorkspaceRole;
 use App\Models\Instance;
+use App\Models\OnboardingAnswer;
 use App\Models\User;
 use App\Models\Workspace;
 use Illuminate\Console\Command;
@@ -77,16 +80,18 @@ class RefreshAnalytics extends Command
             ->with([
                 'members' => fn ($q) => $q->whereNull('users.deleted_at')->orderByPivot('created_at'),
                 'billingOwnerUser',
+                'latestCancellation',
                 'subscriptions' => fn ($q) => $q
                     ->where(fn ($sub) => $sub->whereNull('ends_at')->orWhere('ends_at', '>', $now))
                     ->orderByDesc('created_at'),
             ])
             ->chunkById(200, function ($workspaces) use (&$rowCount, $withMrr, $now, $previous) {
                 $rows = [];
+                $answers = $this->latestAnswers($workspaces->modelKeys());
 
                 foreach ($workspaces as $workspace) {
                     $billing = $this->resolveBilling($workspace, $withMrr, $previous->get($workspace->id));
-                    $rows[] = $this->workspaceRow($workspace, $billing, $now);
+                    $rows[] = $this->workspaceRow($workspace, $billing, $now, $answers[$workspace->id] ?? []);
 
                     if ($withMrr) {
                         $this->priceOutstandingChanges($workspace, $billing);
@@ -217,9 +222,12 @@ class RefreshAnalytics extends Command
      * @param  array<string, mixed>  $billing
      * @return array<string, mixed>
      */
-    private function workspaceRow(Workspace $workspace, array $billing, Carbon $now): array
+    private function workspaceRow(Workspace $workspace, array $billing, Carbon $now, array $answers = []): array
     {
+        $rooms = RoomsEstimate::tryFrom($answers[OnboardingQuestion::ROOMS->value]->value ?? '');
+        $previousSolution = $answers[OnboardingQuestion::PREVIOUS_SOLUTION->value] ?? null;
         $contact = $this->resolveBillingUser($workspace);
+        $cancellation = $workspace->latestCancellation;
 
         return [
             'workspace_id' => $workspace->id,
@@ -243,6 +251,14 @@ class RefreshAnalytics extends Command
             'lemon_squeezy_id' => $billing['lemon_squeezy_id'],
             'mrr_current' => $billing['mrr_current'],
             'mrr_expected' => $billing['mrr_expected'],
+            'rooms_estimate' => $rooms?->value,
+            'rooms_min' => $rooms?->min(),
+            'rooms_max' => $rooms?->max(),
+            'previous_solution' => $previousSolution?->value,
+            'previous_solution_other' => $previousSolution?->text,
+            'last_cancellation_reason' => $cancellation?->reason?->value,
+            'last_cancellation_details' => $cancellation?->details,
+            'last_cancelled_at' => $cancellation?->created_at,
             'workspace_created_at' => $workspace->created_at,
             'last_member_activity_at' => $workspace->members_max_last_activity_at,
             'last_device_activity_at' => $workspace->devices_max_last_activity_at,
@@ -250,6 +266,29 @@ class RefreshAnalytics extends Command
             'created_at' => $now,
             'updated_at' => $now,
         ];
+    }
+
+    /**
+     * The latest answer per question for a chunk of workspaces, in one query.
+     *
+     * @param  array<int, string>  $workspaceIds
+     * @return array<string, array<string, OnboardingAnswer>> by workspace id, then question
+     */
+    private function latestAnswers(array $workspaceIds): array
+    {
+        $latest = [];
+
+        OnboardingAnswer::query()
+            ->whereIn('workspace_id', $workspaceIds)
+            ->whereIn('question', [OnboardingQuestion::ROOMS->value, OnboardingQuestion::PREVIOUS_SOLUTION->value])
+            ->orderBy('answered_at')
+            ->orderBy('id')
+            ->get()
+            ->each(function (OnboardingAnswer $answer) use (&$latest) {
+                $latest[$answer->workspace_id][$answer->question] = $answer;
+            });
+
+        return $latest;
     }
 
     /**
@@ -265,7 +304,8 @@ class RefreshAnalytics extends Command
                     'displays_count', 'boards_count', 'rooms_count', 'units', 'is_unlimited', 'is_manually_billed',
                     'manual_billing_unit_price', 'subscription_status', 'billing_interval', 'trial_ends_at',
                     'subscription_ends_at', 'subscription_renews_at', 'lemon_squeezy_id', 'mrr_current',
-                    'mrr_expected', 'workspace_created_at', 'last_member_activity_at', 'last_device_activity_at',
+                    'mrr_expected', 'rooms_estimate', 'rooms_min', 'rooms_max', 'previous_solution', 'previous_solution_other', 'last_cancellation_reason',
+                    'last_cancellation_details', 'last_cancelled_at', 'workspace_created_at', 'last_member_activity_at', 'last_device_activity_at',
                     'refreshed_at', 'updated_at']
             );
         }
@@ -343,8 +383,8 @@ class RefreshAnalytics extends Command
 
             if ($withMrr && $instance->license_key) {
                 // What the instance reports over the wire instead of holding workspaces here.
-                // Only a metered licence is actually priced on it: the flat self-hosted plans
-                // are billed per licence, so their MRR comes off Lemon Squeezy's own
+                // Only a metered license is actually priced on it: the flat self-hosted plans
+                // are billed per license, so their MRR comes off Lemon Squeezy's own
                 // quantity. See fetchSubscriptionFromApi().
                 $billableUsage = max(1, Workspace::calculateUsage(
                     (int) $instance->displays_count,
@@ -358,7 +398,7 @@ class RefreshAnalytics extends Command
                     $lemonSqueezyId = $instanceMrr['subscription_id'];
                     $mrrCurrent = $subscriptionStatus === 'active' ? $instanceMrr['mrr'] : 0;
                     // The invoiced figure for expected too, unlike a workspace: a self-hosted
-                    // licence is priced per instance, so more displays behind it do not make a
+                    // license is priced per instance, so more displays behind it do not make a
                     // higher invoice to fall short of.
                     $mrrExpected = in_array($subscriptionStatus, ['active', 'on_trial']) ? $instanceMrr['mrr'] : 0;
                 }
@@ -415,10 +455,10 @@ class RefreshAnalytics extends Command
         }
 
         try {
-            // Step 1: the order this licence was sold with. /license-keys cannot be searched
+            // Step 1: the order this license was sold with. /license-keys cannot be searched
             // by the key itself (it answers "Filter parameter key is not allowed"), so the
             // validate endpoint is what turns a key into something to look up. It reports an
-            // expired key too, which is what keeps an expired licence at zero rather than
+            // expired key too, which is what keeps an expired license at zero rather than
             // simply unknown.
             $licenseData = $this->cachedPost(
                 "lemonsqueezy:license-validate:{$licenseKey}",
@@ -435,7 +475,7 @@ class RefreshAnalytics extends Command
 
             // Step 2: the subscription behind that order. Keyed on the order and not the
             // customer: /subscriptions rejects filter[customer_id] outright, and a customer
-            // who bought both a cloud plan and a self-hosted licence would otherwise have
+            // who bought both a cloud plan and a self-hosted license would otherwise have
             // whichever of the two is newest priced as this instance.
             $subsData = $this->cachedGet(
                 "lemonsqueezy:order-subscriptions:{$orderId}",
@@ -509,7 +549,7 @@ class RefreshAnalytics extends Command
             // A metered price is billed from the usage records we push, and leaves the
             // quantity on the subscription item at zero, so the reported usage is the only
             // number available. Every other price is billed on the quantity Lemon Squeezy
-            // itself holds, and that is what to multiply: a flat self-hosted licence sits at
+            // itself holds, and that is what to multiply: a flat self-hosted license sits at
             // 1 there, and multiplying $10 by that instance's displays would book revenue
             // nobody is ever invoiced for.
             $billedQuantity = $pricing['is_metered']
@@ -548,7 +588,7 @@ class RefreshAnalytics extends Command
     }
 
     /**
-     * A cached POST, for the licence endpoints: form-encoded plain JSON rather than JSON:API.
+     * A cached POST, for the license endpoints: form-encoded plain JSON rather than JSON:API.
      *
      * @param  array<string, mixed>  $payload
      * @param  callable(array<mixed>): bool  $isUsable
@@ -582,8 +622,8 @@ class RefreshAnalytics extends Command
         $request = Http::withToken(config('lemon-squeezy.api_key'))->timeout(15);
 
         // Only the body decides whether an answer is usable, never the status code: the
-        // licence endpoint replies 400 for an expired key while still describing which order
-        // it belongs to, and an expired licence is exactly the case whose MRR must reach
+        // license endpoint replies 400 for an expired key while still describing which order
+        // it belongs to, and an expired license is exactly the case whose MRR must reach
         // zero rather than be carried over from the last run.
         $body = $method === 'post'
             ? $request->accept('application/json')->asForm()->post($url, $params)->json()

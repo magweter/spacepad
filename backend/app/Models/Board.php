@@ -100,21 +100,6 @@ class Board extends Model
     }
 
     /**
-     * Check if a display is included in this board
-     */
-    public function hasDisplay(Display $display): bool
-    {
-        if ($this->show_all_displays) {
-            return $display->workspace_id === $this->workspace_id;
-        }
-
-        return $this->displays()
-            ->where('workspace_id', $this->workspace_id)
-            ->where('displays.id', $display->id)
-            ->exists();
-    }
-
-    /**
      * Get the count of displays shown on this board
      */
     public function getDisplayCountAttribute(): int

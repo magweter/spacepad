@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.6.5+21
+version: 1.6.7+23
 
 environment:
   sdk: ^3.6.0
@@ -36,24 +36,21 @@ dependencies:
 
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
-  cupertino_icons: ^1.0.8
   intl: ^0.20.2
-  tailwind_components: ^0.0.50
+  tailwind_components: ^1.0.4
   get: ^4.6.6
   http: ^1.2.2
   shared_preferences: ^2.3.5
-  flutter_dotenv: ^5.2.1
-  pinput: ^5.0.0
+  flutter_dotenv: ^6.0.2
+  pinput: ^7.0.0
   heroicons: ^0.11.0
-  device_info_plus: ^11.2.0
-  flutter_svg: ^2.0.17
+  device_info_plus: ^13.3.0
   wakelock_plus: ^1.2.10
   google_fonts: ^8.2.1
   dropdown_button2: ^2.3.9
-  marquee: ^2.3.0
-  timezone: ^0.10.0
+  timezone: ^0.11.2
   flutter_udid: ^4.0.0
-  calendar_view: ^1.4.0
+  package_info_plus: ^10.2.2
 
 dev_dependencies:
   flutter_test:
@@ -64,7 +61,7 @@ dev_dependencies:
   # activated in the `analysis_options.yaml` file located at the root of your
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
-  flutter_lints: ^5.0.0
+  flutter_lints: ^6.0.0
   flutter_launcher_icons: ^0.14.2
 
 # For information on the generic Dart part of this file, see the

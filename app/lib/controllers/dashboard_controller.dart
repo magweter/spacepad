@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:get/get.dart';
+import 'package:spacepad/models/display_block.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:spacepad/components/toast.dart';
 import 'package:spacepad/exceptions/api_exception.dart';
@@ -19,6 +20,7 @@ import 'package:spacepad/models/display_model.dart';
 import 'package:spacepad/models/display_settings_model.dart';
 import 'package:flutter/material.dart';
 import 'package:spacepad/components/custom_booking_modal.dart';
+import 'package:spacepad/components/glass_theme.dart';
 
 class DashboardController extends GetxController {
   final RxBool loading = RxBool(true);
@@ -64,6 +66,14 @@ class DashboardController extends GetxController {
   final RxBool isDataStale = RxBool(false);
   final RxBool isOffline = RxBool(false);
   final RxBool isServerUnreachable = RxBool(false);
+
+  /// Set when the server says this display is paused or waiting for Pro. The screen then says so
+  /// instead of showing the last known room data, which would no longer be true.
+  final Rx<DisplayBlock?> displayBlock = Rx<DisplayBlock?>(null);
+
+  /// The room name the server sent with a block, for a tablet that started blocked and so never
+  /// received its display.
+  String? _blockedRoomName;
   // ignore: unused_field
   DateTime? _lastSuccessfulFetchAt;
 
@@ -208,7 +218,8 @@ class DashboardController extends GetxController {
   ///
   /// Runs on every clock tick; LedService only talks to the display when the colour changes.
   void syncLed() {
-    final enabled = globalSettings.value?.ledEnabled ?? false;
+    // A paused display says nothing about the room, so the strips go off too.
+    final enabled = (globalSettings.value?.ledEnabled ?? false) && displayBlock.value == null;
 
     if (!enabled) {
       if (_ledDriven) {
@@ -227,7 +238,18 @@ class DashboardController extends GetxController {
   }
 
   String get roomName {
-    return globalDisplay?.name ?? 'meeting_room'.tr;
+    return globalDisplay?.name ?? _blockedRoomName ?? 'meeting_room'.tr;
+  }
+
+  /// The line under the room name, e.g. "Floor 1, 12 seats". Empty when neither is set.
+  String get roomSubline {
+    final location = globalDisplay?.location?.trim();
+    final capacity = globalDisplay?.capacity;
+    return [
+      if (location != null && location.isNotEmpty) location,
+      if (capacity != null && capacity > 0)
+        capacity == 1 ? 'one_seat'.tr : 'x_seats'.trParams({'count': capacity.toString()}),
+    ].join(', ');
   }
 
   String get title {
@@ -306,6 +328,17 @@ class DashboardController extends GetxController {
     }
 
     return 'till_end_of_day'.tr;
+  }
+
+  bool get isGlassTheme => globalSettings.value?.theme == 'glass';
+
+  /// The state the display shows, as one value. Offline wins: a display that cannot reach the
+  /// server may be showing a state that is no longer true.
+  RoomTone get tone {
+    if (isOffline.value || isServerUnreachable.value) return RoomTone.offline;
+    if (isTransitioning || isCheckInActive) return RoomTone.transitioning;
+    if (isReserved) return RoomTone.reserved;
+    return RoomTone.available;
   }
 
   bool get isReserved {
@@ -413,10 +446,26 @@ class DashboardController extends GetxController {
       isDataStale.value = false;
       isOffline.value = false;
       isServerUnreachable.value = false;
+      displayBlock.value = null;
       _lastSuccessfulFetchAt = DateTime.now();
       _consecutiveFailures = 0;
       return true;
     } catch (e) {
+      final block = DisplayBlock.fromError(e);
+      if (block != null) {
+        // Not a failure: the server answered. Drop the old meetings, so nothing suggests the room
+        // is in use or free, and keep polling at the normal pace, so the display comes back within
+        // a minute or two of being resumed or upgraded.
+        if (e is ApiException) _blockedRoomName = e.displayName;
+        displayBlock.value = block;
+        events.clear();
+        isDataStale.value = false;
+        isOffline.value = false;
+        isServerUnreachable.value = false;
+        _consecutiveFailures = 0;
+        return false;
+      }
+
       isDataStale.value = true;
       isOffline.value = _isNoInternetError(e);
       isServerUnreachable.value = !_isNoInternetError(e) && _isConnectivityError(e);
@@ -500,10 +549,16 @@ class DashboardController extends GetxController {
   void showCustomBookingModal(BuildContext context, bool isPhone, double cornerRadius) {
     showDialog(
       context: context,
-      builder: (context) => CustomBookingModal(
-        controller: this,
-        isPhone: isPhone,
-        cornerRadius: cornerRadius,
+      barrierColor: isGlassTheme ? GlassTokens.scrim : null,
+      // A dialog opens in a route of its own, outside the dashboard's scope, so it is handed the
+      // theme again here.
+      builder: (context) => GlassScope(
+        enabled: isGlassTheme,
+        child: CustomBookingModal(
+          controller: this,
+          isPhone: isPhone,
+          cornerRadius: cornerRadius,
+        ),
       ),
     );
   }

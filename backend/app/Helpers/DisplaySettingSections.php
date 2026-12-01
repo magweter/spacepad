@@ -90,8 +90,9 @@ class DisplaySettingSections
             ],
             self::BRANDING => [
                 'label' => 'Branding',
-                'description' => 'Font, text sizes, logo and background.',
+                'description' => 'Theme, font, text sizes, logo and background.',
                 'profile_keys' => [
+                    'theme' => 'string',
                     'font_family' => 'string',
                     ...array_map(fn () => 'string', DisplaySettings::fontSizeRules()),
                     'logo' => 'string',
@@ -118,16 +119,6 @@ class DisplaySettingSections
     public static function exists(string $section): bool
     {
         return array_key_exists($section, self::all());
-    }
-
-    /**
-     * The keys of a section that a profile can own, as key => type.
-     *
-     * @return array<string, string>
-     */
-    public static function profileKeys(string $section): array
-    {
-        return self::all()[$section]['profile_keys'] ?? [];
     }
 
     /**
@@ -162,19 +153,5 @@ class DisplaySettingSections
         }
 
         return $keys;
-    }
-
-    /**
-     * The section a profile-owned key belongs to, or null when the key is not profile-owned.
-     */
-    public static function sectionForKey(string $key): ?string
-    {
-        foreach (self::all() as $section => $definition) {
-            if (array_key_exists($key, $definition['profile_keys'])) {
-                return $section;
-            }
-        }
-
-        return null;
     }
 }

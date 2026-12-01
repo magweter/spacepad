@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\OnboardingQuestion;
 use App\Enums\UsageType;
 use App\Enums\WorkspaceRole;
 use App\Services\BillingPlans;
@@ -13,6 +14,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Facades\DB;
 use LemonSqueezy\Laravel\Billable;
 use LemonSqueezy\Laravel\Checkout;
@@ -23,17 +25,33 @@ class Workspace extends Model
 {
     use Billable, HasFactory, HasUlid;
 
+    /** Displays a non-profit gets with Pro for free; more need paid Pro. */
+    public const NONPROFIT_DISPLAYS = 3;
+
+    /** Displays the free plan keeps on. */
+    public const FREE_DISPLAYS = 1;
+
+    /** The labels an admin can give a workspace, to note what was agreed. */
+    public const PLAN_LABELS = ['community' => 'Community', 'pro' => 'Pro', 'enterprise' => 'Enterprise'];
+
     protected $fillable = [
         'name',
         'is_unlimited',
         'is_manually_billed',
+        'is_nonprofit',
+        'pro_until',
+        'plan_label',
         'manual_billing_unit_price',
         'billing_owner_user_id',
+        'advertisement_enabled',
     ];
 
     protected $casts = [
         'is_unlimited' => 'boolean',
         'is_manually_billed' => 'boolean',
+        'is_nonprofit' => 'boolean',
+        'pro_until' => 'datetime',
+        'advertisement_enabled' => 'boolean',
         'manual_billing_unit_price' => 'decimal:2',
         'switch_to_monthly_requested_at' => 'datetime',
     ];
@@ -52,6 +70,70 @@ class Workspace extends Model
         return $this->belongsToMany(User::class, 'workspace_members')
             ->withPivot('id', 'role')
             ->withTimestamps();
+    }
+
+    public function cancellations(): HasMany
+    {
+        return $this->hasMany(SubscriptionCancellation::class);
+    }
+
+    public function latestCancellation(): HasOne
+    {
+        return $this->hasOne(SubscriptionCancellation::class)->latestOfMany();
+    }
+
+    /**
+     * A cancellation made outside the app that still waits for its reason, if any.
+     */
+    public function pendingCancellationFeedback(): ?SubscriptionCancellation
+    {
+        if (config('settings.is_self_hosted')) {
+            return null;
+        }
+
+        return $this->cancellations()
+            ->whereNull('reason')
+            ->whereNull('dismissed_at')
+            ->latest()
+            ->first();
+    }
+
+    /**
+     * The subscription this workspace can cancel from the app, if any.
+     *
+     * Running or trialling, and not already cancelled. A subscription with a failed payment
+     * is left to the billing portal, where the payment method can be fixed instead.
+     */
+    public function cancellableSubscription()
+    {
+        if (config('settings.is_self_hosted') || $this->is_manually_billed || $this->is_unlimited) {
+            return null;
+        }
+
+        $subscription = $this->subscription();
+
+        if (! $subscription || $subscription->cancelled() || $subscription->onGracePeriod()) {
+            return null;
+        }
+
+        return $subscription->active() || $subscription->onTrial() ? $subscription : null;
+    }
+
+    public function onboardingAnswers(): HasMany
+    {
+        return $this->hasMany(OnboardingAnswer::class);
+    }
+
+    /**
+     * The most recent answer this workspace gave to a question, skipped or not.
+     */
+    public function latestAnswer(OnboardingQuestion $question): ?OnboardingAnswer
+    {
+        return $this->onboardingAnswers()
+            ->where('question', $question->value)
+            ->latest('answered_at')
+            ->orderByDesc('id')
+            ->first();
     }
 
     /**
@@ -346,6 +428,19 @@ class Workspace extends Model
             return 'unlimited';
         }
 
+        // A subscription a non-profit or a granted workspace took out wins: it is what they pay.
+        if ($this->subscribed()) {
+            return $this->liveSubscription()?->status ?? 'active';
+        }
+
+        if ($this->hasGrantedPro()) {
+            return 'granted';
+        }
+
+        if ($this->is_nonprofit) {
+            return 'nonprofit';
+        }
+
         return $this->liveSubscription()?->status ?? 'none';
     }
 
@@ -470,12 +565,39 @@ class Workspace extends Model
     {
         if (config('settings.is_self_hosted')) {
             // Faithful port of the old per-user rule: a PERSONAL usage type is exempt from
-            // the soft limit, and an instance licence covers everyone.
+            // the soft limit, and an instance license covers everyone.
             return InstanceService::hasValidLicense()
                 || $this->owners()->where('usage_type', UsageType::PERSONAL->value)->exists();
         }
 
-        return $this->is_unlimited || $this->is_manually_billed || $this->subscribed();
+        return $this->is_unlimited || $this->is_manually_billed || $this->subscribed()
+            || $this->is_nonprofit || $this->hasGrantedPro();
+    }
+
+    /**
+     * Pro given by hand for a fixed time, still running.
+     */
+    public function hasGrantedPro(): bool
+    {
+        return $this->pro_until !== null && $this->pro_until->isFuture();
+    }
+
+    /**
+     * How many displays may be live: null for no limit. Paid Pro (a subscription, invoiced by us,
+     * unlimited or given for a time) has none, a non-profit has three, the free plan one. On a
+     * self-hosted instance the license decides, as before.
+     */
+    public function displayLimit(): ?int
+    {
+        if (config('settings.is_self_hosted')) {
+            return $this->hasPro() ? null : self::FREE_DISPLAYS;
+        }
+
+        if ($this->is_unlimited || $this->is_manually_billed || $this->subscribed() || $this->hasGrantedPro()) {
+            return null;
+        }
+
+        return $this->is_nonprofit ? self::NONPROFIT_DISPLAYS : self::FREE_DISPLAYS;
     }
 
     /**

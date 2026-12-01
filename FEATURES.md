@@ -87,6 +87,24 @@ day shown, not just today.
 - Tap the indicator to manually trigger a refresh — this also resets the retry schedule
 - While the server stays unreachable the tablet retries with increasing delays (up to 10 minutes) instead of every minute, so a whole building of tablets does not hammer a recovering server
 
+### Paused Displays
+- A paused display (paused by hand, or by the free plan) shows a grey screen with the title "This display
+  is paused" that asks to have an admin open the Spacepad management portal, instead of the last known
+  meetings. Booking and the LED strips are off; the admin actions stay in the header
+- The server answers with `error_code: display_paused` and the room name, so the app tells it apart
+  from other errors; older servers are recognised by their message
+- The tablet keeps checking at the normal pace and shows the room again within a minute or two of
+  being resumed or upgraded
+
+### App Version
+- The app sends its version (`X-App-Version`, as in pubspec: 1.6.6+22) with every request; the device
+  stores it when it changes
+- The portal shows each tablet's app version in the display details, with a
+  note when a newer version is out (`TABLET_APP_LATEST_VERSION`, or else the newest version any tablet
+  on the instance reported)
+- Admins see a Tablet apps tab: tablets per version, share, active in the last 7 days, workspaces and
+  last seen, with older apps that do not report a version counted as "Not reported"
+
 ---
 
 ## Display Settings (Pro)
@@ -105,7 +123,18 @@ Configure display screen (they used to be settable only while creating the displ
 | **Display name** | Dashboard only, to tell displays apart. Listed by the tablet's setup wizard and under **Used by** on a profile, so it should be unique per display. |
 | **Room name** | Printed in the top right corner of the tablet. Several displays may share it on purpose — a building or floor name, for instance. |
 
-Neither is inherited from a profile: they belong to the display itself.
+The same block holds an optional **location** (up to 64 characters, e.g. "Floor 1") and **seat count**
+(1 to 999). The tablet prints them in small text under the room name as one line, "Floor 1, 12 seats",
+or whichever of the two is set; with neither, the room name stands alone. Emptying a field clears it.
+
+For a display on a **Google Workspace** or **Microsoft 365** room, both come from the directory:
+the floor (a number becomes "Floor 2", a Google floor section is added after a comma) and the
+capacity. A new display gets them from the room list the room picker fetched, without a second
+call. On Configure display, empty fields are filled in from the room and marked "Filled in from
+your calendar", and stored only on Save. The room list is kept for an hour per calendar account.
+A value someone typed is never replaced. CalDAV and personal calendars have no such data.
+
+Neither the names nor these two are inherited from a profile: they belong to the display itself.
 
 | Setting | Options |
 |---|---|
@@ -135,6 +164,15 @@ Neither is inherited from a profile: they belong to the display itself.
 Part of the same **Configure display** screen, in the Branding, State texts and Advertisement sections.
 
 ### Branding
+- Choose a **theme** for the whole screen. Also settable on a profile.
+  - **Classic** (default): the screen framed in the status colour on black.
+  - **Glass**: a dark navy screen with a soft glow in the status colour from the corners, a thick
+    status border, frosted translucent buttons, chips, bottom bar and timeline (the schedule and booking popups too,
+    on a dark backdrop so the screen behind them does not read through), and the clock and the
+    title in a bolder display font (Space Grotesk). Border and glow are green when free, red in use,
+    amber when a meeting is about to start or end or check-in is due, and grey while the tablet is
+    offline or cannot reach the server; the status always comes with a word on screen. A status change
+    crossfades instead of jumping. A background image still works and sits under the glow.
 - Upload a custom **logo** (shown on the display)
 - Upload a custom **background image** or choose from built-in backgrounds
 - Choose a **font family**: Inter, Roboto, Open Sans, Lato, Poppins, Montserrat
@@ -181,6 +219,12 @@ instead of one by one.
   individual display: Behavior, Display, State texts, Branding and Advertisement — **including the
   images** (logo, background, advertisement image), so one upload covers every room that follows the
   profile. A display can still upload its own, which overrides the profile for that display only.
+- The **Profiles** page is an overview of cards, like Boards: per profile how many displays follow it,
+  whether booking and check-in are on, and when it last changed. A card opens the profile's edit page,
+  which also lists its displays and holds Delete. Creating or saving a profile stays on that page
+- **Save as profile**: the Customize page of a display can turn its settings into a new profile. The
+  profile gets the display's settings as they are now, its own and what it inherited, with copies of
+  its images. The display then follows the new profile, so other displays can be linked to it.
 - **Assigning** happens from the Displays tab: select displays with checkboxes and assign a profile in
   bulk, or unlink them. Assigning clears the selected displays' own settings so they genuinely follow
   the profile; a warning first states how many displays that affects. Unlinking keeps their values.
@@ -220,6 +264,13 @@ a separate account with its own invisible set of displays.
 - Valid for 7 days; can be re-sent (which invalidates the previous link) or withdrawn
 - Someone signed in under a different address is told so, instead of silently joining the wrong account
 - Removing a member takes away their access only — everything they created stays in the workspace
+
+### Joining your company's workspace
+- Someone signing up with a company address whose domain already has a workspace is offered to join it
+  instead of starting a new one (free email providers never match)
+- Asking to join emails the owners and admins, who approve or decline from a link; approving follows
+  the same Pro rule as inviting. Approved: the requester lands in the workspace and their empty sign-up
+  workspace is removed. Declined, or "set up a separate workspace": they continue with their own
 
 ### Bringing existing data along
 - While accepting an invitation, an invitee can move their own displays, boards, devices and calendar
@@ -265,23 +316,131 @@ a separate account with its own invisible set of displays.
   **manually billed** (invoiced by us, at a per-workspace unit price) or **unlimited** (Pro for free,
   for a non-profit deal or a test account: never charged and no price shown). A workspace is on
   exactly one of the three
+- **Cancel from the workspace page**: owners and admins cancel the subscription right there, after one
+  short question about why. Pro stays active until the end of the paid period, and the page shows that
+  date. A subscription cancelled through the billing portal or a Lemon Squeezy email gets the same
+  question on the dashboard, once; taking the cancellation back removes it
+- **Back to the free plan**: the free plan keeps one display on. When a trial or subscription has
+  definitively ended (the expiry webhook, or the scheduled catch-up for a missed one), or two workspaces
+  are merged without Pro, the oldest display stays active and the others are paused (`paused_for_plan`).
+  The same action runs in every case and can run again without changing more. A failed payment that is
+  still being retried changes nothing
+- The overview lists them under Needs attention ("2 displays are paused") with why and an Upgrade
+  button, and a popup with the paused displays opens once after every sign-in. On the Displays page, Make active
+  picks which display stays on
+- Upgrading brings back the displays the free plan paused; displays someone paused by hand stay paused.
+  Pausing or resuming a display by hand takes it out of the free plan's pause
 
 ---
 
 ## Web Portal
 
-- **Dashboard** — overview of all connected displays and their current status
-- **Team** — invite colleagues, manage roles, and switch between workspaces
+- **Sign in and create an account** on one page: Microsoft, Google or a magic link by email. Creating an
+  account asks only for the email address
+- **Onboarding** — four steps up front: workspace (organisation or personal), your organisation (how
+  many rooms, where, what you need it for, which shapes the plan we suggest), your current setup
+  (tablets, and what you use now so we can help you move over) and start; each step
+  skippable except the first (how you use Spacepad) and the last. The workspace name is suggested from the company domain. Without tablets
+  you can ask for the hardware guide. It ends with a choice: set up the first display or look around
+- **Display setup** — three steps (calendar, room, tablet), from the end of onboarding or the portal.
+  Connecting a calendar returns to the setup, the display is created from a room picker, and someone
+  without admin rights can email a request to their IT admin. The tablet step is also the end: it
+  updates the moment a tablet pairs ("… is connected") and lists what to do next (add
+  another display, customise it, go to the overview), with or without a tablet
+- **Overview** — a greeting with how things stand, an upgrade banner on a free workspace (what Pro
+  adds, from $8 per display a month), "Needs attention", key figures (displays online, rooms free,
+  bookings today, calendars), a Displays card with the first five displays and the same inline actions
+  as the Displays page, Boards and Profiles cards side by side with a line on what each is (Pro), quick actions (book a room, see every room
+  live, display settings, invite a teammate, create a board), the
+  pairing code and the setup checklist. The calendars figure is a health check: all connected and
+  reachable, or what needs fixing. Read from the cached events, so it never calls a calendar provider
+- **The overview stays quiet** — its Displays card shows the displays that need a look first (no sort
+  menu); a click on a row opens the details window, and Edit, Customize, Pause and Delete sit in the
+  row's menu. The Profile column only shows when a display uses a profile. Boards and Profiles rows
+  open their editor on a click (a board keeps an icon to open it), and each card links to its full
+  page at the bottom ("Show all 9 displays") once it holds more than it shows
+- **Sorting displays** — the Displays page has a Sort
+  menu: name A to Z (default), name Z to A, needs attention first (sync failed, calendar not loaded,
+  tablet offline, no data yet, paused, then rooms that work), free first, in use first. It
+  remembers the choice in the browser
+- **Room and Devices are separate columns.** Room is what the calendar says about the room (Free,
+  In use, Waiting for check-in, Not loaded, Sync failed, No data yet, Paused); Devices
+  is whether its tablets are online (Online, Offline with last seen, No tablet). A room with an
+  offline tablet still shows Free or In use. The status filter also finds Tablet offline and No tablet
+- **Adding a display** — the first display walks through Calendar, Room and Tablet ("Set up your
+  first display"). Every display after that is "Add a display": it starts at the room, where the
+  calendar account is picked or a new one connected ("Connect another calendar"), and returns to the
+  same flow with that account picked. When an account lost access, the room step offers "Sign in
+  again" for it right there. Connecting a calendar is one window everywhere: Microsoft 365, Google
+  Workspace or CalDAV, where CalDAV asks for the server details in the window itself
+- **Display actions** — every display row (Displays page and overview) has Details, Edit (names and
+  location) and Customize (look and behaviour) inline; Pause or resume, troubleshooting and delete sit
+  in the "more" menu. Edit opens a small window (name in the portal, room name on the tablet, location,
+  seats, and the room or calendar it shows, picked from the workspace's connected accounts with a link
+  to connect another one) and is free on every plan; on a free workspace only Customize explains Pro.
+  The Devices column counts the tablets on a display (an info icon lists them with online state) and
+  shows when its calendar last synced; under the display name sits the room name on the tablet
+- **Advertisement** is a workspace feature an admin switches on (Admin, Workspaces). Without it the
+  Advertisement section does not show on displays or profiles. Workspaces that already ran
+  advertisements kept it when this moved from a per-user flag
+- **Live view** — its own page in the sidebar (marked "New"): every room right now as a timeline or
+  cards, refreshed every minute, with a coloured bar per room for its status. The timeline is a day
+  calendar over the whole day that scrolls sideways; a click on a meeting shows its details (organiser,
+  location, online meeting link). Other days are fetched live from the calendars with a loading
+  indicator (previous, next, today, pick a date). "Book a room" on the overview opens this page with
+  the booking window
+- **Needs attention** — one card with a row per item: a coloured bar, the title with its tag, what
+  to do and one button. A calendar account that needs signing in again (expired token, changed
+  permissions) is an "Action required" notice on the overview and the Calendars page, with a button that
+  starts the sign-in for that account; rooms whose meetings could not be read for another reason (an
+  outage, refused access) are listed in an "Attention" notice and show as "Not loaded" in the timeline
+- **Alerts from Spacepad** — an alert an admin sets by hand (for example a Microsoft 365 outage) shows
+  on the overview while it runs, in its "needs attention" list (not on the other pages), for
+  every workspace or only for workspaces with a calendar account of that provider. Seven types, each
+  with its own label and colour: Info, New, Maintenance, Attention, Service degradation, Action
+  required and Resolved. An alert can carry an image and can open as a popup: the message itself
+  (image, type, title, text) right after signing in, one by one with "Next" when there are several.
+  "Got it" on the popup, or the × on its row, is done with the alert for that user: it no longer
+  shows anywhere in their portal. Admins create, schedule, edit and end alerts (and upload or remove
+  the image) in the "Alerts" tab of the admin panel, with a preview of the row
+- **Error toasts** — server errors, a lost connection and unexpected script errors show as a toast at
+  the bottom right instead of an error page or nothing
+- **Confirmation toasts** — short-lived messages (switched workspace, saved, booked) are toasts at the
+  bottom right as well, never a bar across the page. The sign-in page keeps its errors next to the form
+- **Managing meetings from the portal** — every workspace member can book a room (click an empty spot
+  on the timeline or "Book a room") with a title, description and attendees to invite, check in, extend by 15 or 30 minutes, end a running meeting or
+  cancel one that has not started, under the same rules as the tablet: Pro, a display that is not
+  paused, booking switched on, booking ahead only when "allow future bookings" is on, and the room's
+  extend and cancel settings. Owners and admins can always book from the portal (also ahead), even
+  when booking at the door is switched off; members follow the room's booking settings
+- **Displays** — list with live status, calendar, tablet and profile, filters, bulk profile assignment,
+  and a details window per display (deep-linkable) with its tablets, calendar, today's bookings,
+  profile, pairing code and actions. The overview opens the same window, without leaving the page
+- **Team** — invite colleagues, manage roles, pending invitations and join requests
+- **Billing** — plan with how its units add up (displays once, boards double, team members free), checkout, billing portal, monthly or yearly, cancel with a
+  reason, license key on self-hosted
+- **Upgrade dialog** — every Pro label and locked action opens it on the feature that was clicked,
+  with a picture of that feature and Pro and Enterprise side by side. Both start with the 14-day
+  trial; choosing Enterprise also emails sales so they can reach out about a demo, an SLA and a quote
+- **Settings** — rename, create another workspace, leave or delete a workspace
+- **Account** — your details, your workspaces and deleting your account
 - **Display configuration** — one screen per display with Behavior, Display, State texts, Branding and
-  Advertisement sections, each following its profile or holding its own values. Every option carries an
-  info tooltip explaining what happens when it is switched on
-- **Profiles** — reusable settings sets, assigned to displays in bulk from the Displays tab
+  Advertisement sections, each following its profile or holding its own values, with a live preview
+  of the tablet that follows unsaved changes. Every option has inline help
+- **Profiles** — its own page with the profiles, the displays on each and an editor with the same
+  live preview; displays are assigned in bulk from the Displays page
 - **Display diagnostics** — connection health, last sync, troubleshooting info, and a one-click reset of an errored calendar account's status so a fresh token is attempted
-- **Calendar accounts** — connect and manage Google, Microsoft, and CalDAV accounts
-- **Boards** — create and manage multi-room overview boards
+- **Calendars** — connect and manage Google, Microsoft and CalDAV accounts, choose the booking method,
+  upload a Google service account, Microsoft admin consent, and per source how many room calendars are in use (hover for which, and on which displays)
+- **Boards** — list and editor on one page. The list draws a sketch of each board (theme, title,
+  layout, room names) instead of loading the live page, so many boards stay fast; the editor shows the
+  live board on a TV frame with a loading indicator
 - **Usage / analytics** — display activity statistics
 - **Roadmap** — public feature roadmap with community voting and status tracking
 - **Help / FAQ** — searchable help center covering setup, integrations, troubleshooting, and billing
+- **Workspace profile** — after the first display, owners and admins of a business workspace see two
+  optional one-click questions on the dashboard: how many rooms they want to show, and what they used
+  before. Every answer is saved on its own, and the card goes away once answered or closed
 
 ---
 
@@ -313,7 +472,7 @@ Plans apply per workspace. Usage is measured in units: a display counts as 1, a 
 no charge per team member.
 
 ### Free
-- 1 display
+- 1 active display (more displays need Pro; see Billing for what happens after a subscription ends)
 - Real-time calendar sync
 - Basic event viewing
 - Single user — inviting colleagues requires Pro
@@ -326,3 +485,20 @@ no charge per team member.
 - Meeting boards
 - Team collaboration — shared workspaces with Owner / Admin / Member roles, at no cost per user
 - Priority support
+
+### Non-profit
+- Pro for free with up to 3 displays, set by an admin. Another display asks them to upgrade to paid
+  Pro, as the free plan does after its first display; more than 3 live displays are paused, oldest kept
+- The Billing page shows "Pro for free, up to 3 displays" and still offers paid Pro
+
+### Pro for a time
+- An admin gives Pro until a date, without a subscription or a card (14, 30 or 90 days, or any date)
+- After the date the workspace is on the free plan: the scheduled catch-up pauses the extra displays.
+  The Billing page shows the end date and offers paid Pro
+
+### Admin plan settings
+- Per workspace one billing mode: Lemon Squeezy, Manually billed, Unlimited, Non-profit or Pro for a
+  time. Changing it moves the displays along: a higher limit brings paused displays back, a lower one
+  pauses the extra ones (taking someone off Unlimited works like a subscription that ended)
+- An "Agreed plan" label (Community, Pro or Enterprise) as a note for admins, shown next to the plan
+  on the workspace page and in the list; it changes nothing
