@@ -87,6 +87,8 @@ class OverviewController extends Controller
                 'teammate' => $workspace->members()->count() > 1 || $workspace->invitations()->exists(),
                 'board' => $workspace->boards()->exists(),
             ],
+            // Steps ticked off by hand; the list counts them as done and can untick them.
+            'skippedSteps' => array_values($workspace->skipped_setup_steps ?? []),
             'hasPro' => $hasPro,
             // The Boards and Profiles cards: a few of each, Pro only.
             'boards' => $hasPro ? $this->boards($workspace) : null,
@@ -110,6 +112,7 @@ class OverviewController extends Controller
                 'team' => route('workspaces.members'),
                 'boardsCreate' => route('boards.create'),
                 'pairing' => route('setup.first-display', ['step' => 'tablet']),
+                'toggleSetupStep' => route('setup-steps.toggle', ['step' => '__step__']),
                 'live' => route('live.index'),
                 'boards' => route('boards.index'),
                 'profiles' => route('profiles.index'),

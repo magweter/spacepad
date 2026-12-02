@@ -352,7 +352,8 @@ a separate account with its own invisible set of displays.
   bookings today, calendars), a Displays card with the first five displays and the same inline actions
   as the Displays page, Boards and Profiles cards side by side with a line on what each is (Pro), quick actions (book a room, see every room
   live, display settings, invite a teammate, create a board), the
-  pairing code and the setup checklist. The calendars figure is a health check: all connected and
+  pairing code and the setup checklist (a step the workspace does not need, like inviting a teammate
+  or making a board, can be ticked off by hand and unticked again). The calendars figure is a health check: all connected and
   reachable, or what needs fixing. Read from the cached events, so it never calls a calendar provider
 - **The overview stays quiet** — its Displays card shows the displays that need a look first (no sort
   menu); a click on a row opens the details window, and Edit, Customize, Pause and Delete sit in the

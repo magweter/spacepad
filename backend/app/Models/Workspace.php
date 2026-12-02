@@ -54,6 +54,7 @@ class Workspace extends Model
         'advertisement_enabled' => 'boolean',
         'manual_billing_unit_price' => 'decimal:2',
         'switch_to_monthly_requested_at' => 'datetime',
+        'skipped_setup_steps' => 'array',
     ];
 
     /**

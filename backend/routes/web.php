@@ -32,6 +32,7 @@ use App\Http\Controllers\PortalScheduleController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProfilesController;
 use App\Http\Controllers\RoadmapController;
+use App\Http\Controllers\SetupStepController;
 use App\Http\Controllers\SupportController;
 use App\Http\Controllers\WorkspaceController;
 use App\Http\Controllers\WorkspaceInvitationController;
@@ -93,6 +94,7 @@ Route::get('/outlook-accounts/callback', [OutlookAccountsController::class, 'cal
 
 Route::middleware(['auth', 'user.update-last-activity'])->group(function () {
     Route::get('/', OverviewController::class)->name('dashboard')->middleware('user.active');
+    Route::post('/setup-steps/{step}/toggle', [SetupStepController::class, 'toggle'])->name('setup-steps.toggle')->middleware('user.active');
     Route::middleware('user.active')->group(function () {
         Route::get('/live', [Portal\LiveViewController::class, 'index'])->name('live.index');
         Route::get('/displays', [Portal\DisplaysPageController::class, 'index'])->name('displays.index');
