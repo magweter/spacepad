@@ -10,6 +10,8 @@ import 'support/app_driver.dart';
 /// which passes the settings, collects the E2E-RESULT lines and always cleans up.
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  // A tap that lands on nothing fails the flow at once instead of timing out later.
+  WidgetController.hitTestWarningShouldBeFatal = true;
 
   testWidgets('end to end: ${config.provider}', (tester) async {
     final run = FlowRun(tester);

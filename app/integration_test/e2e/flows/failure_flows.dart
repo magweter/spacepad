@@ -20,11 +20,11 @@ Future<void> failureFlows(FlowRun run, WidgetTester tester) async {
       await waitFor(tester, nextLineContains(t), name: shot('F3-shown'));
 
       // The tablet offers no booking that runs into the meeting.
-      await tester.tap(actionButton('book_now'));
+      await tapSettled(tester, actionButton('book_now'));
       await tester.pumpAndSettle();
       expect(isDisabled('15 min'), isTrue, reason: '15 minutes would run into the meeting at +10');
       expect(isDisabled('30 min'), isTrue);
-      await tester.tap(actionButton('cancel'));
+      await tapSettled(tester, actionButton('cancel'));
       await tester.pumpAndSettle();
 
       // The portal refuses the slot.

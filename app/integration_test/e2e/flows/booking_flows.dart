@@ -27,9 +27,9 @@ Future<void> bookingFlows(FlowRun run, WidgetTester tester) async {
     await waitAvailable(tester, '6-free');
     final before = DateTime.now();
 
-    await tester.tap(actionButton('book_now'));
+    await tapSettled(tester, actionButton('book_now'));
     await tester.pumpAndSettle();
-    await tester.tap(actionButton('15 min'));
+    await tapSettled(tester, actionButton('15 min'));
     await waitForGone(tester, available, name: shot('6-tablet'));
 
     await eventually(tester, () async {
@@ -43,15 +43,15 @@ Future<void> bookingFlows(FlowRun run, WidgetTester tester) async {
   });
 
   await run.flow('7', () async {
-    await tester.tap(actionButton('extend'));
+    await tapSettled(tester, actionButton('extend'));
     await tester.pumpAndSettle();
-    await tester.tap(actionButton('+15 min'));
+    await tapSettled(tester, actionButton('+15 min'));
     await eventually(tester, () async {
       final now = (await fixture.listProviderEvents()).where((e) => e.title == booked!.title && e.startTime == booked!.startTime).firstOrNull;
       return now != null && now.endTime.difference(now.startTime).inMinutes == 30;
     }, name: shot('7-extend'), what: 'the booking extended to 30 minutes in the room calendar');
 
-    await tester.tap(actionButton('end_now'));
+    await tapSettled(tester, actionButton('end_now'));
     await tester.pumpAndSettle();
     await waitAvailable(tester, '7-ended');
     await eventually(tester, () async => !(await fixture.listProviderEvents()).any((e) => e.title == booked!.title && e.startTime == booked!.startTime),
@@ -65,7 +65,7 @@ Future<void> bookingFlows(FlowRun run, WidgetTester tester) async {
       await fixture.createProviderEvent(t, minute(const Duration(minutes: 2)), minute(const Duration(minutes: 22)));
 
       await waitFor(tester, actionButton('check_in'), name: shot('7c-button'));
-      await tester.tap(actionButton('check_in'));
+      await tapSettled(tester, actionButton('check_in'));
       await waitFor(tester, find.text('checked_in'.tr), name: shot('7c-toast'));
       await eventually(tester, () async => (await fixture.portalSchedule()).any((e) => e['title'] == t && e['checkedIn'] == true),
           name: shot('7c-portal'), what: 'the meeting checked in, in the portal schedule');

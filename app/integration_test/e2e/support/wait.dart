@@ -62,3 +62,13 @@ Finder textContaining(String part) => find.byWidgetPredicate((w) {
       if (w is RichText) return w.text.toPlainText().contains(part);
       return false;
     });
+
+/// Taps [finder] once the screen is still: a page that is scrolling or animating ignores taps.
+/// Uses timed pumps, not pumpAndSettle, because the dashboard has a ticking clock.
+Future<void> tapSettled(WidgetTester tester, Finder finder) async {
+  await tester.pump(const Duration(milliseconds: 600));
+  await tester.ensureVisible(finder);
+  await tester.pump(const Duration(milliseconds: 600));
+  await tester.tap(finder);
+  await tester.pump();
+}

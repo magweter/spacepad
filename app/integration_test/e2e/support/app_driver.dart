@@ -85,26 +85,30 @@ Future<void> launchAndPair(WidgetTester tester) async {
   await app.main();
   await waitFor(tester, find.byKey(const ValueKey('login-code')), name: '${config.runId}-${config.provider}-login');
 
-  await tester.tap(find.byKey(const ValueKey('login-self-hosted')));
+  await tapSettled(tester, find.byKey(const ValueKey('login-self-hosted')));
   await tester.pumpAndSettle();
   await tester.enterText(find.byKey(const ValueKey('login-url')), config.baseUrl);
-  await tester.pump();
+  await tester.pumpAndSettle();
 
-  // Pinput takes the code through its own hidden field.
+  // Pinput takes the code through its own hidden field; enterText focuses it.
   final code = await fixture.connectCode();
-  await tester.tap(find.byKey(const ValueKey('login-code')));
-  await tester.pump();
   await tester.enterText(find.descendant(of: find.byKey(const ValueKey('login-code')), matching: find.byType(EditableText)), code);
-  await tester.pump();
+  await tester.pumpAndSettle();
 
-  await tester.tap(find.byKey(const ValueKey('login-submit')));
+  // Close the keyboard and let the page stop scrolling: a scrolling page ignores taps.
+  FocusManager.instance.primaryFocus?.unfocus();
+  await tester.pumpAndSettle();
+  final submit = find.byKey(const ValueKey('login-submit'));
+  await tester.ensureVisible(submit);
+  await tester.pumpAndSettle();
+  await tester.tap(submit);
   await waitFor(tester, find.text('select_display'.tr), name: '${config.runId}-${config.provider}-pick');
 
-  await tester.tap(find.text('select_display'.tr));
+  await tapSettled(tester, find.text('select_display'.tr));
   await tester.pumpAndSettle();
-  await tester.tap(find.text(config.displayName).last);
+  await tapSettled(tester, find.text(config.displayName).last);
   await tester.pumpAndSettle();
-  await tester.tap(find.text('continue'.tr));
+  await tapSettled(tester, find.text('continue'.tr));
 
   await waitFor(tester, statusTitle, name: '${config.runId}-${config.provider}-dashboard');
 }
