@@ -59,7 +59,7 @@ onBeforeUnmount(() => clearTimeout(timer));
 </script>
 
 <template>
-    <Modal :open="open" title="Welcome to Pro" width="480px" @close="open = false">
+    <Modal :open="open" title="Upgrade successful" width="480px" @close="open = false">
         <div class="flex flex-col items-center gap-3 pt-1 text-center">
             <span class="flex h-14 w-14 items-center justify-center rounded-full bg-info-bg text-info"><Icon name="sparkles" :size="28" /></span>
             <p class="font-display text-xl font-bold tracking-tight text-navy">Thanks, you're all set!</p>
