@@ -1,3 +1,4 @@
+import 'package:dropdown_button2/dropdown_button2.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
@@ -104,11 +105,12 @@ Future<void> launchAndPair(WidgetTester tester) async {
   await tester.tap(submit);
   await waitFor(tester, find.text('select_display'.tr), name: '${config.runId}-${config.provider}-pick');
 
-  await tapSettled(tester, find.text('select_display'.tr));
+  // The hint text itself takes no taps; the dropdown around it does.
+  await tapSettled(tester, find.byWidgetPredicate((w) => w is DropdownButtonFormField2));
   await tester.pumpAndSettle();
   await tapSettled(tester, find.text(config.displayName).last);
   await tester.pumpAndSettle();
-  await tapSettled(tester, find.text('continue'.tr));
+  await tapSettled(tester, find.widgetWithText(ElevatedButton, 'continue'.tr));
 
   await waitFor(tester, statusTitle, name: '${config.runId}-${config.provider}-dashboard');
 }
