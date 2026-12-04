@@ -49,26 +49,30 @@ Future<void> failureFlows(FlowRun run, WidgetTester tester) async {
 
   await run.flow('F1', () async {
     final t = config.title('F1');
+    // The outer finally removes the meeting also when a check fails: a leftover would hold the room for F2.
     try {
-      await requireFreeRoom();
-      await fixture.createProviderEvent(t, minute(const Duration(minutes: -5)), minute(const Duration(minutes: 25)));
-      await waitFor(tester, statusReads(t), name: shot('F1-shown'));
+      try {
+        await requireFreeRoom();
+        await fixture.createProviderEvent(t, minute(const Duration(minutes: -5)), minute(const Duration(minutes: 25)));
+        await waitFor(tester, statusReads(t), name: shot('F1-shown'));
 
-      await fixture.breakToken();
-      await eventually(tester, () async => await fixture.accountStatus() == 'error',
-          name: shot('F1-account'), what: 'the account marked as needing a reconnect');
-      // Give the tablet two polls on the broken account, then look.
-      await tester.pump(const Duration(seconds: 15));
-      expect(statusTitle.evaluate().isNotEmpty || _stale.evaluate().isNotEmpty, isTrue, reason: 'the tablet still shows its dashboard');
-      // ignore: avoid_print
-      print('E2E-OBSERVED F1 ${config.provider} broken account, tablet shows: ${visibleTexts().join(' / ')}');
-      expect(statusReads('available'.tr), findsNothing,
-          reason: 'with a broken calendar account the tablet must not call an occupied room free');
+        await fixture.breakToken();
+        await eventually(tester, () async => await fixture.accountStatus() == 'error',
+            name: shot('F1-account'), what: 'the account marked as needing a reconnect');
+        // Give the tablet two polls on the broken account, then look.
+        await tester.pump(const Duration(seconds: 15));
+        expect(statusTitle.evaluate().isNotEmpty || _stale.evaluate().isNotEmpty, isTrue, reason: 'the tablet still shows its dashboard');
+        // ignore: avoid_print
+        print('E2E-OBSERVED F1 ${config.provider} broken account, tablet shows: ${visibleTexts().join(' / ')}');
+        expect(statusReads('available'.tr), findsNothing,
+            reason: 'with a broken calendar account the tablet must not call an occupied room free');
+      } finally {
+        await fixture.restoreToken();
+      }
+      await waitFor(tester, statusReads(t), name: shot('F1-restored'));
     } finally {
-      await fixture.restoreToken();
+      await fixture.deleteProviderEventsTitled(t);
     }
-    await waitFor(tester, statusReads(t), name: shot('F1-restored'));
-    await fixture.deleteProviderEventsTitled(t);
   });
 
   await run.flow('F2', () async {

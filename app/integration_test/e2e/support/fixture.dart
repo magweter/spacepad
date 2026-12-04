@@ -52,8 +52,16 @@ class Fixture {
 
   String _iso(DateTime t) => t.toUtc().toIso8601String();
 
+  String _date(DateTime t) => '${t.year}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')}';
+
   Future<String> createProviderEvent(String title, DateTime start, DateTime end, {bool allDay = false}) async =>
-      (await _call('POST', '$_display/provider-events', {'title': title, 'start': _iso(start), 'end': _iso(end), 'allDay': allDay}))['id'] as String;
+      (await _call('POST', '$_display/provider-events', {
+        'title': title,
+        // An all-day meeting is a local date. As a UTC time, local midnight falls on the day before.
+        'start': allDay ? _date(start) : _iso(start),
+        'end': allDay ? _date(end) : _iso(end),
+        'allDay': allDay,
+      }))['id'] as String;
 
   Future<void> updateProviderEvent(String id, {String? title, DateTime? start, DateTime? end}) => _call('PATCH', '$_display/provider-events/${Uri.encodeComponent(id)}', {
         if (title != null) 'title': title,

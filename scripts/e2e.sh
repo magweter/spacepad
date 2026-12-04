@@ -32,6 +32,12 @@ done
 die() { echo "✗ $*" >&2; exit 1; }
 ok() { echo "✓ $*"; }
 
+# The tablet shows today's meetings only and the flows plan up to two hours ahead; a run of both
+# providers takes about half an hour. Later in the evening flows 2 and 5 fail on the date line.
+hour="$(date +%-H)"
+(( hour >= 1 && hour < 21 )) || [[ -n "${E2E_ANY_TIME:-}" ]] \
+  || die "Run between 01:00 and 21:00 local time: the flows book up to two hours ahead and the tablet shows only today."
+
 [[ -f "$ENV_FILE" ]] || die "No env file at $ENV_FILE. Run php artisan e2e:setup first (scripts/e2e-setup.md)."
 env_value() { grep -E "^$1=" "$ENV_FILE" | tail -1 | cut -d= -f2-; }
 SECRET="$(env_value E2E_SECRET)"
