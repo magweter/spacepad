@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\E2E\FaultController;
 use App\Http\Controllers\E2E\PortalFixtureController;
 use App\Http\Controllers\E2E\ProviderEventController;
 use App\Http\Middleware\E2ESecret;
@@ -26,4 +27,9 @@ Route::prefix('e2e')->middleware(['api', E2ESecret::class])->group(function () {
     Route::post('displays/{display}/unpause', [PortalFixtureController::class, 'unpause']);
     Route::get('displays/{display}/room-status', [PortalFixtureController::class, 'roomStatus']);
     Route::get('displays/{display}/account-status', [PortalFixtureController::class, 'accountStatus']);
+
+    Route::post('displays/{display}/break-token', [FaultController::class, 'breakToken']);
+    Route::post('displays/{display}/restore-token', [FaultController::class, 'restoreToken']);
+    Route::post('maintenance/{state}', [FaultController::class, 'maintenance'])->whereIn('state', ['on', 'off']);
+    Route::post('cleanup', [FaultController::class, 'cleanup']);
 });
