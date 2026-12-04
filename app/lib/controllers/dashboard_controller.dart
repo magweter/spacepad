@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:get/get.dart';
+import 'package:spacepad/poll_delay.dart';
 import 'package:spacepad/models/display_block.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:spacepad/components/toast.dart';
@@ -39,16 +40,7 @@ class DashboardController extends GetxController {
   Timer? _clock;
   Timer? _dataTimer;
 
-  // Poll cadence. Each tick picks a fresh random offset inside this window instead of
-  // running on a fixed 60s period, because a fleet that all lost the server at the same
-  // moment (a reboot, a network blip) otherwise comes back in lockstep and keeps arriving
-  // in the same second of every minute from then on.
-  static const int _pollMinSeconds = 55;
-  static const int _pollJitterSeconds = 10;
-
-  // Backoff after a failed fetch. Without it an unreachable server keeps getting hit once
-  // a minute by every tablet in the building for as long as it stays down.
-  static const int _pollBackoffCapSeconds = 600;
+  // Poll cadence and backoff: see nextPollDelay in poll_delay.dart.
   int _consecutiveFailures = 0;
 
   // Set when polling is torn down for good (room switch, dispose), so a fetch that is
@@ -121,24 +113,7 @@ class DashboardController extends GetxController {
     });
   }
 
-  Duration _nextPollDelay() {
-    if (_consecutiveFailures == 0) {
-      return Duration(
-        seconds: _pollMinSeconds + _random.nextInt(_pollJitterSeconds + 1),
-      );
-    }
-
-    // Double per failure (60s, 120s, 240s, ...) up to the cap. The delay is then drawn
-    // from the whole [half, full] range instead of used as-is, so tablets that failed on
-    // the same tick do not converge on an identical retry moment — and certainly not once
-    // they all pile up against the cap.
-    final int ceiling = min(
-      60 * (1 << min(_consecutiveFailures - 1, 5)),
-      _pollBackoffCapSeconds,
-    );
-
-    return Duration(seconds: ceiling ~/ 2 + _random.nextInt(ceiling ~/ 2 + 1));
-  }
+  Duration _nextPollDelay() => nextPollDelay(failures: _consecutiveFailures, random: _random);
 
   void startAdvertisementTimers() {
     // Do not cancel _advertisementDismissTimer here — it may be actively

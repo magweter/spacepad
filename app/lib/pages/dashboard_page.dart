@@ -229,6 +229,7 @@ class _DashboardPageState extends State<DashboardPage> {
       final offline = controller.isOffline.value;
       final serverUnreachable = controller.isServerUnreachable.value;
       return GestureDetector(
+        key: const ValueKey('stale-banner'),
         onTap: () => controller.refreshDisplayData(),
         child: Container(
           margin: EdgeInsets.only(top: isPhone ? 2.0 : 4.0),
@@ -433,6 +434,7 @@ class _DashboardPageState extends State<DashboardPage> {
             // its own.
             if (controller.isGlassTheme) {
               return StatusTitle(
+                key: const ValueKey('status-title'),
                 text: controller.title,
                 style: _headlineStyle(controller, _sp(context, 56) * controller.titleScale),
               );
@@ -441,6 +443,7 @@ class _DashboardPageState extends State<DashboardPage> {
             // lines reads as one block instead of three loose rows.
             final size = _sp(context, 44) * controller.titleScale;
             return StatusTitle(
+              key: const ValueKey('status-title'),
               text: controller.title,
               style: FontService.instance.getTextStyle(
                 fontFamily: controller.currentFontFamily.value,
@@ -518,6 +521,7 @@ class _DashboardPageState extends State<DashboardPage> {
               Material(
                 color: Colors.transparent,
                 child: InkWell(
+                  key: const ValueKey('view-schedule'),
                   hoverColor: Colors.transparent,
                   splashColor: Colors.transparent,
                   highlightColor: Colors.transparent,

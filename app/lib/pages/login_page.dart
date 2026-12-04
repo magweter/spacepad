@@ -107,6 +107,7 @@ class LoginPage extends StatelessWidget {
                             ),
                             Expanded(
                               child: InkWell(
+                                key: const ValueKey('login-self-hosted'),
                                 onTap: () => controller.toggleSelfHosted(true),
                                 child: Container(
                                   decoration: BoxDecoration(
@@ -142,6 +143,7 @@ class LoginPage extends StatelessWidget {
                         ? SizedBox(
                             width: 400,
                             child: TextField(
+                              key: const ValueKey('login-url'),
                               decoration: InputDecoration(
                                 labelText: 'self_hosted_url'.tr,
                                 hintText: 'url_hint'.tr,
@@ -177,6 +179,7 @@ class LoginPage extends StatelessWidget {
                       child: Directionality(
                         textDirection: TextDirection.ltr,
                         child: Pinput(
+                          key: const ValueKey('login-code'),
                           length: 6,
                           onChanged: controller.codeChanged,
                           defaultPinTheme: defaultPinTheme,
@@ -192,6 +195,7 @@ class LoginPage extends StatelessWidget {
                     SizedBox(
                       width: 400,
                       child: Obx(() => ElevatedButton(
+                        key: const ValueKey('login-submit'),
                         onPressed: controller.submitActive.value ? controller.submit : null,
                         child: controller.loading.value ? const Spinner(size: 20) : Text('connect_to_account'.tr),
                       )),
