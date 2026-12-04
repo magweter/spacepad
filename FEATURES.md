@@ -297,6 +297,14 @@ a separate account with its own invisible set of displays.
   its own, so nothing on the dashboard asks anyone to buy. The workspace page carries the countdown,
   the date the subscription starts, and what the current usage costs per month
 - A workspace that already has a subscription cannot start a second checkout
+- Coming back from a checkout opens a welcome dialog on the overview, with confetti and what Pro
+  unlocks. Until the subscription webhook has arrived it says Pro is being activated and checks again
+  every two seconds, for up to a minute
+- A paid workspace carries its plan as a label beside the logo: Pro in blue, Enterprise (the agreed
+  plan label an admin sets) in amber, Non-profit in green. A free workspace has no label. The sidebar is a little wider for the two
+  longer labels (Enterprise, Non-profit) so they fit.
+  The workspace switcher says the plan in words: Free plan, Pro plan, Pro trial until a date,
+  Non-profit plan, Pro until a date (granted), Enterprise plan
 - One button on the workspace page opens the Lemon Squeezy billing portal in a new tab, to change the
   payment method, download invoices or cancel. A manually billed workspace has no portal and is
   pointed at support instead
