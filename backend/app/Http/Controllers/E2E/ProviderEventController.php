@@ -1,0 +1,71 @@
+<?php
+
+namespace App\Http\Controllers\E2E;
+
+use App\E2E\E2EGuard;
+use App\Http\Controllers\Controller;
+use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+class ProviderEventController extends Controller
+{
+    public function store(Request $request, string $display): JsonResponse
+    {
+        $display = E2EGuard::display($display);
+        $data = $request->validate(['title' => 'required|string', 'start' => 'required|date', 'end' => 'required|date', 'allDay' => 'boolean']);
+
+        $id = E2EGuard::gateway($display)->create(
+            $display,
+            E2EGuard::title($data['title']),
+            Carbon::parse($data['start']),
+            Carbon::parse($data['end']),
+            (bool) ($data['allDay'] ?? false),
+        );
+
+        return response()->json(['id' => $id], 201);
+    }
+
+    public function update(Request $request, string $display, string $eventId): JsonResponse
+    {
+        $display = E2EGuard::display($display);
+        $data = $request->validate(['title' => 'nullable|string', 'start' => 'nullable|date', 'end' => 'nullable|date']);
+        $gateway = E2EGuard::gateway($display);
+
+        abort_unless(E2EGuard::isOurs($gateway->get($display, $eventId)), 422, 'Not an E2E meeting.');
+        if (isset($data['title'])) {
+            E2EGuard::title($data['title']);
+        }
+
+        $gateway->update(
+            $display,
+            $eventId,
+            $data['title'] ?? null,
+            isset($data['start']) ? Carbon::parse($data['start']) : null,
+            isset($data['end']) ? Carbon::parse($data['end']) : null,
+        );
+
+        return response()->json(['ok' => true]);
+    }
+
+    public function destroy(string $display, string $eventId): JsonResponse
+    {
+        $display = E2EGuard::display($display);
+        $gateway = E2EGuard::gateway($display);
+
+        abort_unless(E2EGuard::isOurs($gateway->get($display, $eventId)), 422, 'Not an E2E meeting.');
+        $gateway->delete($display, $eventId);
+
+        return response()->json(['ok' => true]);
+    }
+
+    public function index(Request $request, string $display): JsonResponse
+    {
+        $display = E2EGuard::display($display);
+        $data = $request->validate(['from' => 'required|date', 'to' => 'required|date']);
+
+        return response()->json([
+            'events' => E2EGuard::gateway($display)->list($display, Carbon::parse($data['from']), Carbon::parse($data['to'])),
+        ]);
+    }
+}

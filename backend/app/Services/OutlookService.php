@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\AccountStatus;
 use App\Enums\OutlookBookingMethod;
 use App\Enums\PermissionType;
+use App\Exceptions\CalendarAccountMismatch;
 use App\Models\Calendar;
 use App\Models\Display;
 use App\Models\EventSubscription;
@@ -51,6 +52,17 @@ class OutlookService
      *
      * @throws Exception
      */
+    /**
+     * A delegated Graph access token for the account, refreshed when needed. Used by the
+     * end-to-end fixture (App\E2E\OutlookGateway) for writes the product itself never makes.
+     */
+    public function accessTokenFor(OutlookAccount $outlookAccount): string
+    {
+        $this->ensureAuthenticated($outlookAccount);
+
+        return (string) $outlookAccount->token;
+    }
+
     private function ensureAuthenticated(&$outlookAccount): void
     {
         if (now()->lte($outlookAccount->token_expires_at)) {
@@ -136,7 +148,7 @@ class OutlookService
      * the same workspace is one account, whoever of its members connects it: it is updated, never
      * added a second time.
      *
-     * @throws \App\Exceptions\CalendarAccountMismatch
+     * @throws CalendarAccountMismatch
      */
     public function authenticateOutlookAccount(string $authCode, string|PermissionType $permissionType = PermissionType::READ, ?Workspace $workspace = null, ?OutlookAccount $reconnect = null): OutlookAccount
     {
@@ -181,7 +193,7 @@ class OutlookService
         $email = $user['mail'] ?? $user['userPrincipalName'];
 
         if ($reconnect && $reconnect->outlook_id !== $user['id']) {
-            throw \App\Exceptions\CalendarAccountMismatch::for($reconnect->email, $email);
+            throw CalendarAccountMismatch::for($reconnect->email, $email);
         }
 
         $account = $reconnect ?? OutlookAccount::query()
@@ -194,15 +206,15 @@ class OutlookService
 
         // Save the Outlook account and tokens
         $account->fill([
-                'outlook_id' => $user['id'],
-                'email' => $email,
-                'name' => $user['displayName'],
-                'tenant_id' => $tenantId,
-                'permission_type' => $permissionType->value,
-                'token' => $tokenData['access_token'],
-                'refresh_token' => $tokenData['refresh_token'] ?? null,
-                'token_expires_at' => now()->addSeconds($tokenData['expires_in']),
-                'status' => AccountStatus::CONNECTED,
+            'outlook_id' => $user['id'],
+            'email' => $email,
+            'name' => $user['displayName'],
+            'tenant_id' => $tenantId,
+            'permission_type' => $permissionType->value,
+            'token' => $tokenData['access_token'],
+            'refresh_token' => $tokenData['refresh_token'] ?? null,
+            'token_expires_at' => now()->addSeconds($tokenData['expires_in']),
+            'status' => AccountStatus::CONNECTED,
         ])->save();
 
         return $account;

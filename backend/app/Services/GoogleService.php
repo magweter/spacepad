@@ -131,6 +131,17 @@ class GoogleService
         return $this->client->createAuthUrl();
     }
 
+    /**
+     * A Calendar API client signed in as the account, refreshed when needed. Used by the
+     * end-to-end fixture (App\E2E\GoogleGateway) for writes the product itself never makes.
+     */
+    public function calendarServiceFor(GoogleAccount $account): GoogleCalendar
+    {
+        $this->ensureAuthenticated($account);
+
+        return new GoogleCalendar($this->client);
+    }
+
     private function ensureAuthenticated(GoogleAccount $account): void
     {
         if ($account->status === AccountStatus::ERROR) {
