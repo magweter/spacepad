@@ -10,6 +10,8 @@ import HelpPanel from './Help/HelpPanel.vue';
 import ToastHost from './Toasts/ToastHost.vue';
 import AlertPopup from './AlertPopup.vue';
 import PlanPause from './PlanPause.vue';
+import PlanBadge from './Upgrade/PlanBadge.vue';
+import WelcomeToPro from './Upgrade/WelcomeToPro.vue';
 import HelpIcon from './Help/HelpIcon.vue';
 import { openHelp } from './Help/helpPanel.js';
 
@@ -48,8 +50,13 @@ function switchTo(workspace) {
 <template>
     <!-- Design 01d: a white sidebar, the page beside it as a light panel with rounded corners. -->
     <div class="flex min-h-screen flex-wrap bg-surface text-sm leading-normal text-ink">
-        <aside class="flex flex-[0_0_100%] flex-col gap-6 bg-surface px-4 pt-6 pb-5 text-ink-3 md:sticky md:top-0 md:h-screen md:w-[248px] md:flex-[0_0_248px] md:overflow-y-auto">
-            <Logo :href="shell.nav[0].href" class="px-1.5 pb-1.5" />
+        <!-- The design's 248px, a little wider when the plan label is a long word (Enterprise, Non-profit) so it fits beside the logo. -->
+        <aside class="flex flex-[0_0_100%] flex-col gap-6 bg-surface px-4 pt-6 pb-5 text-ink-3 md:sticky md:top-0 md:h-screen md:overflow-y-auto"
+               :class="['enterprise', 'nonprofit'].includes(shell.tier) ? 'md:w-[280px] md:flex-[0_0_280px]' : 'md:w-[248px] md:flex-[0_0_248px]'">
+            <div class="flex items-center gap-3 px-1.5 pb-1.5">
+                <Logo :href="shell.nav[0].href" />
+                <PlanBadge :tier="shell.tier" compact />
+            </div>
 
             <div class="relative">
                 <button type="button" aria-label="Switch workspace" :aria-expanded="switching" @click="switching = !switching"
@@ -138,5 +145,6 @@ function switchTo(workspace) {
         <UpgradeModal />
         <ToastHost />
         <AlertPopup />
+        <WelcomeToPro :shell="shell" />
     </div>
 </template>
