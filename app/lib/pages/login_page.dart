@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:spacepad/components/spinner.dart';
 import 'package:spacepad/controllers/login_controller.dart';
 import 'package:pinput/pinput.dart';
+import 'package:material_ui/material_ui.dart' as mui;
 import 'package:spacepad/theme.dart';
 import 'package:tailwind_components/tailwind_components.dart';
 
@@ -176,13 +177,22 @@ class LoginPage extends StatelessWidget {
                       width: 400,
                       child: Directionality(
                         textDirection: TextDirection.ltr,
-                        child: Pinput(
-                          length: 6,
-                          onChanged: controller.codeChanged,
-                          defaultPinTheme: defaultPinTheme,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          separatorBuilder: (index) => const SizedBox(width: 8),
-                          hapticFeedbackType: HapticFeedbackType.lightImpact,
+                        // pinput is built on material_ui, which does not see the Scaffold and the
+                        // localizations from flutter/material, so it gets its own.
+                        child: Localizations.override(
+                          context: context,
+                          delegates: const [mui.DefaultMaterialLocalizations.delegate],
+                          child: mui.Material(
+                            type: mui.MaterialType.transparency,
+                            child: Pinput(
+                              length: 6,
+                              onChanged: controller.codeChanged,
+                              defaultPinTheme: defaultPinTheme,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              separatorBuilder: (index) => const SizedBox(width: 8),
+                              hapticFeedbackType: HapticFeedbackType.lightImpact,
+                            ),
+                          ),
                         ),
                       ),
                     ),
