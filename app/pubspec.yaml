@@ -43,6 +43,8 @@ dependencies:
   shared_preferences: ^2.3.5
   flutter_dotenv: ^6.0.2
   pinput: ^7.0.0
+  # pinput 7 is built on material_ui; its widgets need a Material from that package (login_page.dart).
+  material_ui: ^1.2.0
   heroicons: ^0.11.0
   device_info_plus: ^13.3.0
   wakelock_plus: ^1.2.10
