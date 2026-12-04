@@ -180,10 +180,11 @@ class LoginPage extends StatelessWidget {
                       child: Directionality(
                         textDirection: TextDirection.ltr,
                         // pinput is built on material_ui, which does not see the Scaffold and the
-                        // localizations from flutter/material, so it gets its own.
+                        // localizations from flutter/material, so it gets its own (English only,
+                        // used for the paste menu; the code itself is digits).
                         child: Localizations.override(
                           context: context,
-                          delegates: const [mui.DefaultMaterialLocalizations.delegate],
+                          delegates: const [_PinputLocalizations()],
                           child: mui.Material(
                             type: mui.MaterialType.transparency,
                             child: Pinput(
@@ -232,4 +233,18 @@ class LoginPage extends StatelessWidget {
       ),
     );
   }
+}
+
+/// material_ui only ships English defaults, so this delegate answers every locale with those.
+class _PinputLocalizations extends LocalizationsDelegate<mui.MaterialLocalizations> {
+  const _PinputLocalizations();
+
+  @override
+  bool isSupported(Locale locale) => true;
+
+  @override
+  Future<mui.MaterialLocalizations> load(Locale locale) => mui.DefaultMaterialLocalizations.load(locale);
+
+  @override
+  bool shouldReload(_PinputLocalizations old) => false;
 }
