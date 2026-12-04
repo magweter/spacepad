@@ -4,7 +4,7 @@ namespace Tests\Support\E2E;
 
 use App\E2E\ProviderGateway;
 use App\Models\Display;
-use Carbon\Carbon;
+use Illuminate\Support\Carbon;
 
 /** Records what the fixture asks of a provider, and serves a fixed calendar. */
 class FakeProviderGateway implements ProviderGateway

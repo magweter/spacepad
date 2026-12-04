@@ -5,7 +5,7 @@ namespace App\E2E;
 use App\Enums\OutlookBookingMethod;
 use App\Models\Display;
 use App\Services\OutlookService;
-use Carbon\Carbon;
+use Illuminate\Support\Carbon;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
 

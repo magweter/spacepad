@@ -3,7 +3,7 @@
 namespace App\E2E;
 
 use App\Models\Display;
-use Carbon\Carbon;
+use Illuminate\Support\Carbon;
 
 /**
  * What the end-to-end fixture does in a display's provider calendar, the way a colleague would

@@ -4,7 +4,7 @@ namespace App\E2E;
 
 use App\Models\Display;
 use App\Services\GoogleService;
-use Carbon\Carbon;
+use Illuminate\Support\Carbon;
 use Google\Service\Calendar;
 use Google\Service\Calendar\Event as GoogleEvent;
 use Google\Service\Calendar\EventAttendee;

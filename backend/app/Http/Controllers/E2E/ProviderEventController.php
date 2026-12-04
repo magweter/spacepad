@@ -4,7 +4,7 @@ namespace App\Http\Controllers\E2E;
 
 use App\E2E\E2EGuard;
 use App\Http\Controllers\Controller;
-use Carbon\Carbon;
+use Illuminate\Support\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 

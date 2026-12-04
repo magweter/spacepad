@@ -10,7 +10,7 @@ use App\Models\Display;
 use App\Services\EventService;
 use App\Support\LocalDay;
 use App\Support\PortalSchedule;
-use Carbon\Carbon;
+use Illuminate\Support\Carbon;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
