@@ -8,6 +8,7 @@ use App\Http\Middleware\UpdateLastActivity;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Support\Facades\Route;
 use Sentry\Laravel\Integration;
 use Spatie\GoogleTagManager\GoogleTagManagerMiddleware;
 
@@ -18,6 +19,10 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         channels: __DIR__.'/../routes/channels.php',
         health: '/health',
+        then: function () {
+            // End-to-end fixture routes; they answer 404 unless local with E2E_SECRET set.
+            Route::group([], base_path('routes/e2e.php'));
+        },
     )
     ->withMiddleware(function (Middleware $middleware) {
         // Which proxies may tell us the client's address through X-Forwarded-*. Every IP based
@@ -47,6 +52,9 @@ return Application::configure(basePath: dirname(__DIR__))
             'user.active' => CheckUserActive::class,
             'user.onboarding' => CheckUserOnboarding::class,
         ]);
+        // The end-to-end fixture must reach a stage it has put into maintenance, to bring it back.
+        $middleware->preventRequestsDuringMaintenance(except: ['e2e/*']);
+
         $middleware->validateCsrfTokens(except: [
             'lemon-squeezy/*',
         ]);
