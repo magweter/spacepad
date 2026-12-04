@@ -36,10 +36,20 @@ class Cleanup
             PortalFixtureController::restore($display);
             PortalFixtureController::unpauseDisplay($display);
             Device::where('display_id', $display->id)->delete();
-            Event::where('display_id', $display->id)->where('summary', 'like', E2EGuard::PREFIX.'%')->delete();
 
             try {
                 $gateway = E2EGuard::gateway($display);
+
+                // Bookings made through Spacepad (tablet or portal) on these displays carry no
+                // E2E title, but only the suite books here: remove them from the provider too.
+                foreach (Event::where('display_id', $display->id)->whereNotNull('external_id')->get() as $booking) {
+                    if ($gateway->get($display, $booking->external_id) !== null) {
+                        $gateway->delete($display, $booking->external_id);
+                        $result['deleted']++;
+                    }
+                }
+                Event::where('display_id', $display->id)->delete();
+
                 foreach ($gateway->listOwn($display, now()->subDay(), now()->addDays(2)) as $event) {
                     if (E2EGuard::isOurs($event)) {
                         $gateway->delete($display, $event['id']);

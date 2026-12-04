@@ -16,6 +16,7 @@ Route::prefix('e2e')->middleware(['api', E2ESecret::class])->group(function () {
     Route::get('displays/{display}/provider-events', [ProviderEventController::class, 'index']);
     Route::post('displays/{display}/provider-events', [ProviderEventController::class, 'store']);
     Route::patch('displays/{display}/provider-events/{eventId}', [ProviderEventController::class, 'update']);
+    Route::delete('displays/{display}/provider-events', [ProviderEventController::class, 'destroyTitled']);
     Route::delete('displays/{display}/provider-events/{eventId}', [ProviderEventController::class, 'destroy']);
 
     Route::post('displays/{display}/connect-code', [PortalFixtureController::class, 'connectCode']);

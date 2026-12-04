@@ -66,3 +66,20 @@ it('creates, updates, lists and deletes through the gateway', function () {
         ->and($this->gateway->calls)->toBe([['create', 'E2E-r-1', true], ['update', $id, 'E2E-r-2'], ['delete', $id]])
         ->and($this->gateway->own)->toBe([]);
 });
+
+it('deletes the organiser copies of an E2E title', function () {
+    $this->gateway->own['a'] = ['id' => 'a', 'title' => 'E2E-r-5', 'start' => '', 'end' => '', 'allDay' => false];
+    $this->gateway->own['b'] = ['id' => 'b', 'title' => 'E2E-r-6', 'start' => '', 'end' => '', 'allDay' => false];
+
+    $this->deleteJson("/e2e/displays/{$this->display->id}/provider-events?title=E2E-r-5", [], $this->h)->assertOk()->assertJsonPath('deleted', 1);
+
+    expect(array_keys($this->gateway->own))->toBe(['b']);
+});
+
+it('refuses to delete by a title without the prefix', function () {
+    $this->gateway->own['b'] = ['id' => 'b', 'title' => 'Board', 'start' => '', 'end' => '', 'allDay' => false];
+
+    $this->deleteJson("/e2e/displays/{$this->display->id}/provider-events?title=Board", [], $this->h)->assertUnprocessable();
+
+    expect(array_keys($this->gateway->own))->toBe(['b']);
+});

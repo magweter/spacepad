@@ -48,6 +48,24 @@ class ProviderEventController extends Controller
         return response()->json(['ok' => true]);
     }
 
+    /** Deletes every organiser copy titled exactly ?title= (an E2E title) from yesterday to two days ahead. */
+    public function destroyTitled(Request $request, string $display): JsonResponse
+    {
+        $display = E2EGuard::display($display);
+        $title = E2EGuard::title($request->query('title'));
+        $gateway = E2EGuard::gateway($display);
+
+        $deleted = 0;
+        foreach ($gateway->listOwn($display, now()->subDay(), now()->addDays(2)) as $event) {
+            if ($event['title'] === $title) {
+                $gateway->delete($display, $event['id']);
+                $deleted++;
+            }
+        }
+
+        return response()->json(['deleted' => $deleted]);
+    }
+
     public function destroy(string $display, string $eventId): JsonResponse
     {
         $display = E2EGuard::display($display);

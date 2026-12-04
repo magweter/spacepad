@@ -104,3 +104,17 @@ it('returns a connect code that POST /api/auth/login accepts', function () {
 it('reports the calendar account status', function () {
     $this->getJson("{$this->base}/account-status", $this->h)->assertOk()->assertJsonPath('status', 'connected');
 });
+
+it('shows meeting titles and organisers for the run and restores them after', function () {
+    DisplaySettings::setShowMeetingTitle($this->display, false);
+    DisplaySettings::setShowOrganizerEnabled($this->display, false);
+
+    $this->putJson("{$this->base}/settings", ['showTitle' => true, 'showOrganizer' => true], $this->h)->assertOk();
+    $during = [DisplaySettings::getShowMeetingTitle($this->display), DisplaySettings::isShowOrganizerEnabled($this->display)];
+    $this->postJson("{$this->base}/settings/restore", [], $this->h)->assertOk();
+
+    $d = Display::find($this->display->id);
+    expect($during)->toBe([true, true])
+        ->and(DisplaySettings::getShowMeetingTitle($d))->toBeFalse()
+        ->and(DisplaySettings::isShowOrganizerEnabled($d))->toBeFalse();
+});

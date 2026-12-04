@@ -4,9 +4,12 @@ use App\E2E\GoogleGateway;
 use App\E2E\OutlookGateway;
 use App\Enums\AccountStatus;
 use App\Enums\DisplayStatus;
+use App\Enums\EventSource;
+use App\Enums\EventStatus;
 use App\Helpers\DisplaySettings;
 use App\Models\Device;
 use App\Models\Display;
+use App\Models\Event;
 use App\Models\GoogleAccount;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -116,4 +119,19 @@ it('restores settings, unpauses and removes devices paired to the E2E displays',
 it('is safe to run twice', function () {
     $this->postJson('/e2e/cleanup', [], $this->h)->assertOk();
     $this->postJson('/e2e/cleanup', [], $this->h)->assertOk()->assertJsonPath('errors', []);
+});
+
+it('cancels bookings made through Spacepad on the E2E displays, whatever their title', function () {
+    $this->gateway->own['x1'] = ['id' => 'x1', 'title' => 'Reserved', 'start' => '', 'end' => '', 'allDay' => false];
+    $this->gateway->own['real'] = ['id' => 'real', 'title' => 'Board meeting', 'start' => '', 'end' => '', 'allDay' => false];
+    Event::create([
+        'display_id' => $this->display->id, 'user_id' => $this->display->user_id, 'calendar_id' => $this->display->calendar_id,
+        'external_id' => 'x1', 'status' => EventStatus::CONFIRMED, 'source' => EventSource::GOOGLE,
+        'start' => now(), 'end' => now()->addMinutes(15), 'summary' => 'Reserved', 'timezone' => 'UTC',
+    ]);
+
+    $this->postJson('/e2e/cleanup', [], $this->h)->assertOk();
+
+    expect(array_keys($this->gateway->own))->toBe(['real'])
+        ->and(Event::where('display_id', $this->display->id)->count())->toBe(0);
 });

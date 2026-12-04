@@ -28,6 +28,8 @@ class PortalFixtureController extends Controller
         'allDayBlocking' => ['isAllDayEventsBlocking', 'setAllDayEventsBlocking'],
         'extend' => ['isExtendEnabled', 'setExtendEnabled'],
         'futureBooking' => ['isFutureBookingEnabled', 'setFutureBookingEnabled'],
+        'showTitle' => ['getShowMeetingTitle', 'setShowMeetingTitle'],
+        'showOrganizer' => ['isShowOrganizerEnabled', 'setShowOrganizerEnabled'],
     ];
 
     public function connectCode(string $display): JsonResponse
@@ -86,7 +88,7 @@ class PortalFixtureController extends Controller
         $display = E2EGuard::display($display);
         $data = $request->validate([
             'booking' => 'boolean', 'checkIn' => 'boolean', 'allDayBlocking' => 'boolean',
-            'extend' => 'boolean', 'futureBooking' => 'boolean',
+            'extend' => 'boolean', 'futureBooking' => 'boolean', 'showTitle' => 'boolean', 'showOrganizer' => 'boolean',
             'theme' => 'string|in:'.implode(',', array_keys(DisplaySettings::THEMES)),
         ]);
 
