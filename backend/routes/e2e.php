@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\E2E\PortalFixtureController;
 use App\Http\Controllers\E2E\ProviderEventController;
 use App\Http\Middleware\E2ESecret;
 use Illuminate\Support\Facades\Route;
@@ -15,4 +16,14 @@ Route::prefix('e2e')->middleware(['api', E2ESecret::class])->group(function () {
     Route::post('displays/{display}/provider-events', [ProviderEventController::class, 'store']);
     Route::patch('displays/{display}/provider-events/{eventId}', [ProviderEventController::class, 'update']);
     Route::delete('displays/{display}/provider-events/{eventId}', [ProviderEventController::class, 'destroy']);
+
+    Route::post('displays/{display}/connect-code', [PortalFixtureController::class, 'connectCode']);
+    Route::post('displays/{display}/portal-book', [PortalFixtureController::class, 'book']);
+    Route::get('displays/{display}/portal-schedule', [PortalFixtureController::class, 'schedule']);
+    Route::put('displays/{display}/settings', [PortalFixtureController::class, 'settings']);
+    Route::post('displays/{display}/settings/restore', [PortalFixtureController::class, 'restoreSettings']);
+    Route::post('displays/{display}/pause', [PortalFixtureController::class, 'pause']);
+    Route::post('displays/{display}/unpause', [PortalFixtureController::class, 'unpause']);
+    Route::get('displays/{display}/room-status', [PortalFixtureController::class, 'roomStatus']);
+    Route::get('displays/{display}/account-status', [PortalFixtureController::class, 'accountStatus']);
 });
