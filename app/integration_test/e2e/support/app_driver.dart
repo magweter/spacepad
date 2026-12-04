@@ -35,8 +35,9 @@ class FlowRun {
   static const _only = String.fromEnvironment('E2E_ONLY');
   static const _skip = String.fromEnvironment('E2E_SKIP');
 
+  /// Pairing is the precondition of every other flow, so --only and --skip never leave it out.
   bool _selected(String name) =>
-      (_only.isEmpty || _only.split(',').contains(name)) && !_skip.split(',').contains(name);
+      name == 'pair' || (_only.isEmpty || _only.split(',').contains(name)) && !_skip.split(',').contains(name);
 
   Future<void> flow(String name, Future<void> Function() body, {List<String> needs = const []}) async {
     if (!_selected(name)) {
