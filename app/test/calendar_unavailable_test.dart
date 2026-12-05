@@ -239,6 +239,18 @@ void main() {
     expect(normal.gap, greaterThanOrEqualTo(11));
   });
 
+  testWidgets('glass sets a title of two lines close together and keeps room under it', (tester) async {
+    addTearDown(tester.view.reset);
+    addTearDown(Get.reset);
+
+    final normal = await measure(tester, 'glass', null);
+    final title = tester.widget<Text>(
+      find.descendant(of: find.byType(StatusTitle), matching: find.byType(Text)).first,
+    );
+    expect(title.style!.height, lessThanOrEqualTo(1.05));
+    expect(normal.gap, greaterThanOrEqualTo(11));
+  });
+
   testWidgets('the stale label says the sync is interrupted', (tester) async {
     tester.view.physicalSize = const Size(1180, 820);
     tester.view.devicePixelRatio = 1;

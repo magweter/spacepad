@@ -170,8 +170,10 @@ class _DashboardPageState extends State<DashboardPage> {
   /// unknown screens use it too, so their title sits at the same size as "Available" would.
   TextStyle _statusTitleStyle(BuildContext context, DashboardController controller) {
     // The glass theme has its own display face, which runs narrower and takes a size of its own.
+    // Its own line height is loose, so a title over two lines read as two separate rows; set
+    // tight, the lines read as one block.
     if (controller.isGlassTheme) {
-      return _headlineStyle(controller, _sp(context, 56) * controller.titleScale);
+      return _headlineStyle(controller, _sp(context, 56) * controller.titleScale).copyWith(height: 1.05);
     }
     // Set a little tighter than the font's own line height, so a title of two or three lines
     // reads as one block instead of three loose rows.
@@ -187,10 +189,8 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   /// The room between the status title and the single line under it, when there are no meeting
-  /// details in between. The classic face sits tight on its line, so it gets a little air; the
-  /// glass face carries its own.
+  /// details in between. Both titles are set tight on their lines, so both get a little air.
   double _subtitleGap(BuildContext context, DashboardController controller, bool isPhone) {
-    if (controller.isGlassTheme) return 0;
     return isPhone ? 6.0 : _sp(context, 10);
   }
 
