@@ -170,12 +170,20 @@ void main() {
   });
 
   for (final theme in ['glass', 'classic']) {
-    testWidgets('the subtitle is set like the room line, so it reads on a photo ($theme)', (tester) async {
+    testWidgets('the subtitle is set like the room line ($theme)', (tester) async {
       final c = await _pump(tester, theme, [], location: 'Floor 1');
       final subtitle = tester.widget<Text>(find.text(c.subtitle.trim())).style!;
       final roomLine = tester.widget<Text>(find.byKey(const ValueKey('room-subline'))).style!;
       expect(subtitle.color, roomLine.color);
       expect(subtitle.shadows, roomLine.shadows);
+      // The soft shadow belongs to the glass theme; classic keeps flat grey text.
+      if (theme == 'glass') {
+        expect(subtitle.shadows, GlassTokens.photoShadow);
+        expect(subtitle.color, GlassTokens.textOnPhoto);
+      } else {
+        expect(subtitle.shadows, isNull);
+        expect(subtitle.color, TWColors.gray_400);
+      }
     });
   }
 

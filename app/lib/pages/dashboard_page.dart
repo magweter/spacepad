@@ -177,7 +177,7 @@ class _DashboardPageState extends State<DashboardPage> {
     }
     // Set a little tighter than the font's own line height, so a title of two or three lines
     // reads as one block instead of three loose rows.
-    final size = _sp(context, 44) * controller.titleScale;
+    final size = _sp(context, 48) * controller.titleScale;
     return FontService.instance.getTextStyle(
       fontFamily: controller.currentFontFamily.value,
       fontSize: size,
@@ -237,12 +237,16 @@ class _DashboardPageState extends State<DashboardPage> {
               key: const ValueKey('room-subline'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: FontService.instance.getTextStyle(
-                fontFamily: controller.currentFontFamily.value,
-                fontSize: _sp(context, 16) * controller.roomNameScale,
-                fontWeight: FontWeight.w500,
-                color: GlassTokens.textOnPhoto,
-              ).copyWith(shadows: GlassTokens.photoShadow),
+              // Set like the line under the status: flat grey in classic, lighter with a soft
+              // shadow in glass so it reads on a background photo.
+              style: MeetingMetaRow.onScreen(
+                FontService.instance.getTextStyle(
+                  fontFamily: controller.currentFontFamily.value,
+                  fontSize: _sp(context, 16) * controller.roomNameScale,
+                  fontWeight: FontWeight.w500,
+                ),
+                controller,
+              ),
             ),
         ],
       ),

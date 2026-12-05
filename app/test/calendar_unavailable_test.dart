@@ -239,6 +239,15 @@ void main() {
     expect(normal.gap, greaterThanOrEqualTo(11));
   });
 
+  testWidgets('classic sets the status title at 48 points on the dashboard scale', (tester) async {
+    addTearDown(tester.view.reset);
+    addTearDown(Get.reset);
+
+    // 1180x820: the dashboard scale is 820 / 750.
+    final normal = await measure(tester, 'classic', null);
+    expect(normal.title, closeTo(48 * 820 / 750, 0.6));
+  });
+
   testWidgets('glass sets a title of two lines close together and keeps room under it', (tester) async {
     addTearDown(tester.view.reset);
     addTearDown(Get.reset);

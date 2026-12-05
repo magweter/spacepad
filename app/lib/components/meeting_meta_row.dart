@@ -50,8 +50,7 @@ class MeetingMetaRow extends StatelessWidget {
   /// The line under the room status, such as "Until the end of the day". The paused and status
   /// unknown screens set their explanation in it too, so every screen reads the same way.
   ///
-  /// Set like the line under the room name, lighter and with a soft shadow, so it still reads
-  /// on a background photo.
+  /// Set like the line under the room name, see [onScreen].
   static TextStyle subtitleStyle(BuildContext context, dynamic controller) {
     final style = FontService.instance.getTextStyle(
       fontFamily: controller.currentFontFamily.value,
@@ -59,11 +58,16 @@ class MeetingMetaRow extends StatelessWidget {
       fontWeight: FontWeight.w400,
       color: TWColors.gray_400,
     );
-    return _onScreen(style);
+    return onScreen(style, controller);
   }
 
-  static TextStyle _onScreen(TextStyle style) {
-    return style.copyWith(color: GlassTokens.textOnPhoto, shadows: GlassTokens.photoShadow);
+  /// Secondary text straight on the screen. The glass theme sets it lighter with a soft shadow
+  /// so it reads on a background photo; classic keeps it flat grey.
+  static TextStyle onScreen(TextStyle style, dynamic controller) {
+    if (controller.isGlassTheme == true) {
+      return style.copyWith(color: GlassTokens.textOnPhoto, shadows: GlassTokens.photoShadow);
+    }
+    return style.copyWith(color: TWColors.gray_400);
   }
 
   /// The organiser, unless showing it adds nothing.
@@ -92,7 +96,7 @@ class MeetingMetaRow extends StatelessWidget {
   Widget _subtitle(String subtitle, TextStyle style) {
     return Text(
       subtitle,
-      style: _onScreen(style),
+      style: onScreen(style, controller),
       softWrap: true,
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
