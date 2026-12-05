@@ -15,12 +15,12 @@
 
         {{-- Same funnel scripts as layouts.blank: these pages are the top of the funnel. --}}
         @includeWhen(\App\Services\FunnelTracking::shouldRenderScripts(), 'googletagmanager::head')
+        @includeWhen(\App\Services\FunnelTracking::shouldRenderUmami(), 'components.scripts.umami')
 
         @vite(['resources/css/inertia.css', 'resources/js/inertia.js'])
 
         {!! RecaptchaV3::initJs() !!}
 
-        @includeWhen(config('services.clarity.tag_code'), 'components.scripts.clarity')
         @include('components.scripts.faro')
         @inertiaHead
     </head>
