@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:spacepad/components/spinner.dart';
 import 'package:spacepad/controllers/login_controller.dart';
 import 'package:pinput/pinput.dart';
+import 'package:material_ui/material_ui.dart' as mui;
 import 'package:spacepad/theme.dart';
 import 'package:tailwind_components/tailwind_components.dart';
 
@@ -176,13 +177,23 @@ class LoginPage extends StatelessWidget {
                       width: 400,
                       child: Directionality(
                         textDirection: TextDirection.ltr,
-                        child: Pinput(
-                          length: 6,
-                          onChanged: controller.codeChanged,
-                          defaultPinTheme: defaultPinTheme,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          separatorBuilder: (index) => const SizedBox(width: 8),
-                          hapticFeedbackType: HapticFeedbackType.lightImpact,
+                        // pinput is built on material_ui, which does not see the Scaffold and the
+                        // localizations from flutter/material, so it gets its own (English only,
+                        // used for the paste menu; the code itself is digits).
+                        child: Localizations.override(
+                          context: context,
+                          delegates: const [_PinputLocalizations()],
+                          child: mui.Material(
+                            type: mui.MaterialType.transparency,
+                            child: Pinput(
+                              length: 6,
+                              onChanged: controller.codeChanged,
+                              defaultPinTheme: defaultPinTheme,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              separatorBuilder: (index) => const SizedBox(width: 8),
+                              hapticFeedbackType: HapticFeedbackType.lightImpact,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -218,4 +229,18 @@ class LoginPage extends StatelessWidget {
       ),
     );
   }
+}
+
+/// material_ui only ships English defaults, so this delegate answers every locale with those.
+class _PinputLocalizations extends LocalizationsDelegate<mui.MaterialLocalizations> {
+  const _PinputLocalizations();
+
+  @override
+  bool isSupported(Locale locale) => true;
+
+  @override
+  Future<mui.MaterialLocalizations> load(Locale locale) => mui.DefaultMaterialLocalizations.load(locale);
+
+  @override
+  bool shouldReload(_PinputLocalizations old) => false;
 }
