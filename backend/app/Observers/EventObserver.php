@@ -37,7 +37,10 @@ class EventObserver
     protected function clearDisplayCache(Event $event): void
     {
         if ($event->display_id) {
-            cache()->forget(Display::getEventsCacheKeyForDisplay($event->display_id));
+            $key = Display::getEventsCacheKeyForDisplay($event->display_id);
+            cache()->forget($key);
+            // A display without a webhook subscription keeps its events under the fallback key.
+            cache()->forget($key.':fallback');
         }
     }
 }

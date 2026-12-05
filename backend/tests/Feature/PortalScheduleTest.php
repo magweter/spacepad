@@ -12,6 +12,7 @@ use App\Models\WorkspaceMember;
 use App\Services\EventService;
 use App\Support\PortalSchedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 
 uses(RefreshDatabase::class);
 
@@ -253,4 +254,51 @@ test('an owner can always book from the portal; a member follows the booking set
         ->assertForbidden();
     $this->actingAs($owner)->postJson(route('schedule.book', $display), ['start' => now()->addDay()->toIso8601String(), 'end' => now()->addDay()->addHour()->toIso8601String()])
         ->assertSuccessful();
+});
+
+/**
+ * The booking empties the room's event cache and the live view reloads straight after, reading
+ * only that cache. It is filled again in the same request, so the new meeting is on the timeline
+ * without waiting for a tablet or the cache warmer.
+ */
+test('a booking from the portal fills the event cache again for the live view', function () {
+    [$user, $display] = scheduleRoom();
+    $mock = $this->mock(EventService::class);
+    $mock->shouldReceive('bookRoom')->once()->andReturn(new Event);
+    $mock->shouldReceive('warmCache')->once()->withArgs(fn ($d) => $d->id === $display->id)->andReturnTrue();
+
+    $this->actingAs($user)->postJson(route('schedule.book', $display), [
+        'start' => now()->addHour()->toIso8601String(), 'end' => now()->addHours(2)->toIso8601String(),
+    ])->assertOk();
+});
+
+test('a calendar that does not answer while refilling does not fail the booking', function () {
+    [$user, $display] = scheduleRoom();
+    $mock = $this->mock(EventService::class);
+    $mock->shouldReceive('bookRoom')->once()->andReturn(new Event);
+    $mock->shouldReceive('warmCache')->once()->andThrow(new RuntimeException('Graph timed out'));
+
+    $this->actingAs($user)->postJson(route('schedule.book', $display), [
+        'start' => now()->addHour()->toIso8601String(), 'end' => now()->addHours(2)->toIso8601String(),
+    ])->assertOk()->assertJsonPath('message', 'Booked.');
+});
+
+test('a booking kept only in spacepad clears the fallback cache of a display without a subscription', function () {
+    [, $display] = scheduleRoom();
+    $key = $display->getEventsCacheKey();
+    Cache::put($key, collect(), now()->addHour());
+    Cache::put($key.':fallback', collect(), now()->addHour());
+
+    Event::create([
+        'display_id' => $display->id,
+        'status' => EventStatus::CONFIRMED,
+        'source' => EventSource::CUSTOM,
+        'start' => now()->addHour(),
+        'end' => now()->addHours(2),
+        'summary' => 'Reserved',
+        'timezone' => 'UTC',
+    ]);
+
+    expect(Cache::has($key))->toBeFalse()
+        ->and(Cache::has($key.':fallback'))->toBeFalse();
 });

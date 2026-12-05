@@ -181,6 +181,7 @@ class PortalScheduleController extends Controller
         try {
             $action();
             PortalEvents::forget($display);
+            $this->refill($display);
 
             return response()->json(['message' => $done]);
         } catch (Throwable $e) {
@@ -190,6 +191,24 @@ class PortalScheduleController extends Controller
                 ? $e->getMessage() : $failed;
 
             return response()->json(['message' => $message], 422);
+        }
+    }
+
+    /**
+     * Fill the room's event cache again right after a change. The change itself empties that
+     * cache, and the portal pages only read it: without this the page reloads straight after a
+     * booking to a room with no events, until a tablet or the cache warmer asks the calendar.
+     * The change has gone through, so a calendar that does not answer now is not an error here.
+     */
+    private function refill(Display $display): void
+    {
+        try {
+            $this->events->warmCache($display);
+        } catch (Throwable $e) {
+            logger()->warning('Could not refill the events cache after a portal change', [
+                'display_id' => $display->id,
+                'error' => $e->getMessage(),
+            ]);
         }
     }
 
