@@ -58,11 +58,10 @@ Future<void> providerFlows(FlowRun run, WidgetTester tester) async {
     try {
       await fixture.createProviderEvent(t, midnight, midnight.add(const Duration(days: 1)), allDay: true);
       if (!roomKeepsTitles) {
-        // An Exchange room declines an all-day invitation when that day holds any other booking.
-        try {
-          await eventually(tester, () async => (await fixture.listProviderEvents()).any((e) => e.allDay),
-              name: shot('4-accepted'), what: 'the all-day meeting in the room calendar', timeout: const Duration(seconds: 45));
-        } on TestFailure {
+        // An Exchange room declines an all-day invitation when that day holds any other booking. It
+        // may list the meeting for a moment first, so look once the room has had time to decide.
+        await tester.pump(const Duration(seconds: 30));
+        if (!(await fixture.listProviderEvents()).any((e) => e.allDay)) {
           throw FlowSkipped('the room declined the all-day meeting (Exchange does when the day has another booking)');
         }
       }

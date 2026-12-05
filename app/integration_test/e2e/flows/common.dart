@@ -26,8 +26,9 @@ Future<void> waitAvailable(WidgetTester tester, String flow) => waitFor(tester, 
 /// Fails up front when something other than an E2E meeting holds the room now: flows that book or
 /// show a meeting running now would fail for a reason that has nothing to do with the release.
 Future<void> requireFreeRoom() async {
-  if (await fixture.roomBusyNow()) {
-    throw StateError('The room is in use by a real meeting right now; run again when it is free.');
+  final status = await fixture.roomStatus();
+  if (status['busyNow'] == true) {
+    throw StateError('The room is in use by a real meeting now or in the coming hour (${status['blocking']}); run again when it is free.');
   }
 }
 

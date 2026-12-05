@@ -4,7 +4,10 @@ use App\E2E\GoogleGateway;
 use App\E2E\OutlookGateway;
 use App\Enums\DisplayStatus;
 use App\Helpers\DisplaySettings;
+use App\Enums\EventSource;
+use App\Enums\EventStatus;
 use App\Models\Display;
+use App\Models\Event;
 use App\Services\EventService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Support\E2E\FakeProviderGateway;
@@ -108,6 +111,19 @@ it('does not count an E2E meeting the room shows under its organiser name as bus
 
     expect($free['busyNow'])->toBeFalse()
         ->and($busy['busyNow'])->toBeTrue();
+});
+
+it('does not count a Spacepad booking of the E2E display as busy', function () {
+    // Its own copy may already be gone while Exchange still lists the room's copy, under the organiser's name.
+    $start = now()->addMinutes(40)->startOfMinute();
+    Event::create([
+        'display_id' => $this->display->id, 'user_id' => $this->display->user_id, 'calendar_id' => $this->display->calendar_id,
+        'external_id' => 'x1', 'status' => EventStatus::CONFIRMED, 'source' => EventSource::OUTLOOK,
+        'start' => $start, 'end' => $start->copy()->addMinutes(30), 'summary' => 'E2E-run-5', 'timezone' => 'UTC',
+    ]);
+    $this->gateway->room = [['id' => 'r1', 'title' => 'Test Organiser', 'start' => $start->toIso8601String(), 'end' => $start->copy()->addMinutes(30)->toIso8601String(), 'allDay' => false]];
+
+    expect($this->getJson("{$this->base}/room-status", $this->h)->assertOk()->json('busyNow'))->toBeFalse();
 });
 
 it('returns a connect code that POST /api/auth/login accepts', function () {

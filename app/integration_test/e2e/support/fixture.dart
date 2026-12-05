@@ -116,7 +116,10 @@ class Fixture {
   Future<void> pause() => _call('POST', '$_display/pause');
   Future<void> unpause() => _call('POST', '$_display/unpause');
 
-  Future<bool> roomBusyNow() async => (await _call('GET', '$_display/room-status'))['busyNow'] as bool;
+  Future<bool> roomBusyNow() async => (await roomStatus())['busyNow'] as bool;
+
+  /// Whether the room is held now or in the coming hour, and by what (`blocking`: title, start, end).
+  Future<Map<String, dynamic>> roomStatus() async => await _call('GET', '$_display/room-status') as Map<String, dynamic>;
   Future<String> accountStatus() async => (await _call('GET', '$_display/account-status'))['status'] as String;
 
   Future<void> breakToken() => _call('POST', '$_display/break-token');

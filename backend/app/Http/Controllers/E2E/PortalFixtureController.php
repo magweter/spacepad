@@ -7,6 +7,7 @@ use App\Enums\DisplayStatus;
 use App\Helpers\DisplaySettings;
 use App\Http\Controllers\Controller;
 use App\Models\Display;
+use App\Models\Event;
 use App\Services\EventService;
 use App\Support\LocalDay;
 use App\Support\PortalSchedule;
@@ -158,6 +159,10 @@ class PortalFixtureController extends Controller
         $ours = collect($gateway->listOwn($display, $from->copy()->subDay(), $to))
             ->filter(fn (array $e) => E2EGuard::isOurs($e))
             ->map(fn (array $e) => Carbon::parse($e['start'])->getTimestamp().'-'.Carbon::parse($e['end'])->getTimestamp())
+            // Bookings Spacepad made for this test display: Exchange may still list the room's copy
+            // after the organiser's copy is gone.
+            ->merge(Event::query()->where('display_id', $display->id)->get()
+                ->map(fn (Event $e) => $e->start->getTimestamp().'-'.$e->end->getTimestamp()))
             ->flip();
 
         $blocking = collect($gateway->list($display, $from->copy()->subDay(), $to))
