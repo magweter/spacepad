@@ -6,6 +6,7 @@ use App\Enums\AccountStatus;
 use App\Enums\GoogleBookingMethod;
 use App\Enums\PermissionType;
 use App\Exceptions\CalendarAccountMismatch;
+use App\Exceptions\CalendarUnavailable;
 use App\Models\Calendar;
 use App\Models\Display;
 use App\Models\EventSubscription;
@@ -301,6 +302,10 @@ class GoogleService
 
             return $createdEvent;
         } catch (Exception $e) {
+            if (CalendarUnavailable::isCause($e)) {
+                throw CalendarUnavailable::from($e);
+            }
+
             throw new Exception('Failed to create Google event: '.$e->getMessage());
         }
     }
@@ -483,7 +488,7 @@ class GoogleService
             // Throw exception for user errors (4xx) so the command can handle it
             // Return null for server errors (5xx) or connection errors to avoid marking display as error
             if ($isUserError) {
-                throw new Exception("Failed to create Google subscription: HTTP {$statusCode} - ".$e->getMessage());
+                throw new Exception("Failed to create Google subscription: HTTP {$statusCode} - ".$e->getMessage(), $statusCode, $e);
             }
 
             // For connection errors, timeouts, etc., don't throw - these are transient
