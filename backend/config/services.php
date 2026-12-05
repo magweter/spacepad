@@ -76,10 +76,6 @@ return [
         'cache_enabled' => env('EVENTS_CACHE_ENABLED', true),
     ],
 
-    'clarity' => [
-        'tag_code' => env('CLARITY_TAG_CODE'),
-    ],
-
     // Umami web analytics (cloud only). Loads on the acquisition funnel, like GTM: see
     // App\Services\FunnelTracking. Leave empty to load nothing, as self-hosted installs do.
     'umami' => [

@@ -26,7 +26,6 @@
         @vite(['resources/css/app.css', 'resources/js/app.js'])
 
         @stack('styles')
-        @includeWhen(config('services.clarity.tag_code'), 'components.scripts.clarity')
         @include('components.scripts.faro')
     </head>
     <body class="h-full @yield('body-classes')">
