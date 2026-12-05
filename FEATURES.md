@@ -100,13 +100,13 @@ day shown, not just today.
 - When the server cannot read a display's calendar (an expired or revoked token, missing permissions,
   a provider outage), it never serves that as an empty, free-looking day and never caches it. The
   tablet API answers 503 with `error_code: calendar_unavailable` and the room name
-- The tablet keeps its last known meetings for three minutes, with the "Possibly outdated" indicator,
+- The tablet keeps its last known meetings for three minutes, with the amber "Sync interrupted" label,
   so a short outage does not blank the room. After that, or at once when it has nothing read before,
-  it shows a grey screen titled "Room status unavailable" that asks to have an admin check the
+  it shows a grey screen titled "Status unknown", at the size of a normal room status, that asks to have an admin check the
   calendar connection in the portal. No meetings, no booking, LED strips neutral, admin actions in the
-  header; it recovers on its own at the normal polling pace
+  header. The paused screen uses the same title size; it recovers on its own at the normal polling pace
 - Older app versions treat the answer as any failed fetch: last known meetings plus the "Possibly
-  outdated" indicator, and polling backs off as for any failure. An older app that starts without
+  outdated" indicator (named "Sync interrupted" from this version), and polling backs off as for any failure. An older app that starts without
   having read the calendar shows an empty day with that indicator
 - A failed read is remembered for 50 seconds, so a tablet, a board and the cache warmer asking in the
   same minute make one provider call. A tablet booking during an outage is refused with the same

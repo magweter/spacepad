@@ -176,7 +176,7 @@ void main() {
         await tester.pump();
 
         expect(tester.takeException(), isNull, reason: 'the layout overflowed');
-        expect(find.text('Status van deze ruimte onbekend'), findsOneWidget);
+        expect(find.text('Status onbekend'), findsOneWidget);
         expect(find.text('Dit scherm is gepauzeerd'), findsNothing);
         expect(find.text('Horizon S'), findsOneWidget);
         // Nothing that reads as free or in use, and no booking.
@@ -185,4 +185,52 @@ void main() {
       });
     }
   }
+
+  Future<double> titleSize(WidgetTester tester, String theme, DisplayBlock? block) async {
+    tester.view.physicalSize = const Size(1180, 820);
+    tester.view.devicePixelRatio = 1;
+    await tester.pumpWidget(const SizedBox());
+    Get.reset();
+    final controller = Get.put<DashboardController>(_FakeDashboardController(_settings(theme)));
+    controller.displayBlock.value = block;
+    await tester.pumpWidget(GetMaterialApp(
+      translations: AppTranslations(),
+      locale: const Locale('nl'),
+      home: const DashboardPage(),
+    ));
+    await tester.pump();
+    final finder = block == null
+        ? find.descendant(of: find.byType(StatusTitle), matching: find.byType(Text))
+        : find.byKey(const ValueKey('display-blocked-title'));
+    return tester.widget<Text>(finder.first).style!.fontSize!;
+  }
+
+  for (final theme in ['classic', 'glass']) {
+    testWidgets('the paused and unknown titles are as large as the room status title ($theme)', (tester) async {
+      addTearDown(tester.view.reset);
+      addTearDown(Get.reset);
+
+      final normal = await titleSize(tester, theme, null);
+      expect(await titleSize(tester, theme, DisplayBlock.calendarUnavailable), normal);
+      expect(await titleSize(tester, theme, DisplayBlock.paused), normal);
+    });
+  }
+
+  testWidgets('the stale label says the sync is interrupted', (tester) async {
+    tester.view.physicalSize = const Size(1180, 820);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    addTearDown(Get.reset);
+
+    final controller = Get.put<DashboardController>(_FakeDashboardController(_settings('classic')));
+    controller.isDataStale.value = true;
+    await tester.pumpWidget(GetMaterialApp(
+      translations: AppTranslations(),
+      locale: const Locale('nl'),
+      home: const DashboardPage(),
+    ));
+    await tester.pump();
+
+    expect(find.text('Synchronisatie onderbroken'), findsOneWidget);
+  });
 }
