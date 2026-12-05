@@ -12,6 +12,7 @@ import 'package:spacepad/models/event_model.dart';
 import 'package:spacepad/models/event_status.dart';
 import 'package:spacepad/pages/dashboard_page.dart';
 import 'package:spacepad/translations/translations.dart';
+import 'package:tailwind_components/tailwind_components.dart';
 
 class _FakeDashboardController extends DashboardController {
   final DisplaySettingsModel settings;
@@ -148,6 +149,35 @@ void main() {
     await tester.tap(find.text('view_schedule'.tr));
     await tester.pumpAndSettle();
     expect(edge(), isNull);
+  });
+
+  testWidgets('the schedule cards are glass in the glass theme, navy in the classic one', (tester) async {
+    BoxDecoration card() => tester
+        .widget<Container>(find.byKey(const ValueKey('schedule-card')).first)
+        .decoration as BoxDecoration;
+
+    await _pump(tester, 'glass', [_event('a', 30, 60)]);
+    await tester.tap(find.text('view_schedule'.tr));
+    await tester.pumpAndSettle();
+    expect(card().color, GlassTokens.glass);
+    expect((card().border as Border?)?.top.color, GlassTokens.glassBorder);
+
+    await _pump(tester, 'classic', [_event('a', 30, 60)]);
+    await tester.tap(find.text('view_schedule'.tr));
+    await tester.pumpAndSettle();
+    expect(card().color, TWColors.gray_800);
+    expect(card().border, isNull);
+  });
+
+  testWidgets('the subtitle gets the shadow of the room line in the glass theme', (tester) async {
+    TextStyle subtitle(DashboardController c) => tester.widget<Text>(find.text(c.subtitle.trim())).style!;
+
+    final glass = await _pump(tester, 'glass', []);
+    expect(subtitle(glass).shadows, isNotEmpty);
+    expect(subtitle(glass).color, GlassTokens.textOnPhoto);
+
+    final classic = await _pump(tester, 'classic', []);
+    expect(subtitle(classic).color, TWColors.gray_400);
   });
 
   group('the line under the room name', () {
