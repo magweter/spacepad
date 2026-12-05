@@ -186,6 +186,14 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
+  /// The room between the status title and the single line under it, when there are no meeting
+  /// details in between. The classic face sits tight on its line, so it gets a little air; the
+  /// glass face carries its own.
+  double _subtitleGap(BuildContext context, DashboardController controller, bool isPhone) {
+    if (controller.isGlassTheme) return 0;
+    return isPhone ? 6.0 : _sp(context, 10);
+  }
+
   TextStyle _headlineStyle(DashboardController controller, double fontSize) {
     if (controller.isGlassTheme) {
       return GlassTokens.displayFace(fontSize: fontSize);
@@ -308,7 +316,8 @@ class _DashboardPageState extends State<DashboardPage> {
                 key: const ValueKey('display-blocked-title'),
                 style: _statusTitleStyle(context, controller),
               ),
-              // Straight under the title, as "Until the end of the day" sits under "Available".
+              // Under the title as "Until the end of the day" sits under "Available".
+              SizedBox(height: _subtitleGap(context, controller, isPhone)),
               ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: _sp(context, 900)),
                 child: Text(
@@ -452,7 +461,7 @@ class _DashboardPageState extends State<DashboardPage> {
         ),
         // More room under the title than above it: the details belong to the title, but at a
         // tight line height they otherwise read as a fourth line of it.
-        SizedBox(height: space == 0 ? 0 : (isPhone ? 10.0 : _sp(context, 20))),
+        SizedBox(height: space == 0 ? _subtitleGap(context, controller, isPhone) : (isPhone ? 10.0 : _sp(context, 20))),
         MeetingMetaRow(
           controller: controller,
           isPhone: isPhone,
