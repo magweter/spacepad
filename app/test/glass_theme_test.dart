@@ -169,16 +169,15 @@ void main() {
     expect(card().border, isNull);
   });
 
-  testWidgets('the subtitle gets the shadow of the room line in the glass theme', (tester) async {
-    TextStyle subtitle(DashboardController c) => tester.widget<Text>(find.text(c.subtitle.trim())).style!;
-
-    final glass = await _pump(tester, 'glass', []);
-    expect(subtitle(glass).shadows, isNotEmpty);
-    expect(subtitle(glass).color, GlassTokens.textOnPhoto);
-
-    final classic = await _pump(tester, 'classic', []);
-    expect(subtitle(classic).color, TWColors.gray_400);
-  });
+  for (final theme in ['glass', 'classic']) {
+    testWidgets('the subtitle is set like the room line, so it reads on a photo ($theme)', (tester) async {
+      final c = await _pump(tester, theme, [], location: 'Floor 1');
+      final subtitle = tester.widget<Text>(find.text(c.subtitle.trim())).style!;
+      final roomLine = tester.widget<Text>(find.byKey(const ValueKey('room-subline'))).style!;
+      expect(subtitle.color, roomLine.color);
+      expect(subtitle.shadows, roomLine.shadows);
+    });
+  }
 
   group('the line under the room name', () {
     String? subline(WidgetTester tester) {
