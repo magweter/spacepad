@@ -4,6 +4,7 @@ import 'package:spacepad/components/event_line.dart';
 import 'package:spacepad/date_format_helper.dart';
 
 import '../support/app_driver.dart';
+import '../support/fixture.dart';
 import '../support/wait.dart';
 
 /// Now, on the minute, so the times the tablet prints match the ones the test expects.
@@ -29,3 +30,31 @@ Future<void> requireFreeRoom() async {
     throw StateError('The room is in use by a real meeting right now; run again when it is free.');
   }
 }
+
+/// Whether the room's calendar keeps the subject of a meeting the test account makes. A Microsoft
+/// 365 room mailbox replaces it with the organiser's name (the Exchange room settings
+/// AddOrganizerToSubject and DeleteSubject), which is what the tablet and the portal then show.
+/// That is Exchange behaviour, not Spacepad's, so for Outlook the test finds a meeting by its times.
+bool get roomKeepsTitles => config.provider != 'outlook';
+
+/// The meeting running now, as the dashboard shows it: by title, or by its time range.
+Finder meetingNow(WidgetTester tester, String title, DateTime start, DateTime end) => roomKeepsTitles
+    ? statusReads(title)
+    : textContaining('${shown(tester, start)} - ${shown(tester, end)}');
+
+/// The meeting in the upcoming line: by title, or by its start time.
+Finder nextMeeting(WidgetTester tester, String title, DateTime start) =>
+    nextLineContains(roomKeepsTitles ? title : shown(tester, start));
+
+/// Whether a meeting from the room's view (provider list or portal schedule) is the one the test
+/// made: by title, or by its start time.
+bool isMeeting({required String title, required DateTime start, required String? shownTitle, required DateTime shownStart}) =>
+    roomKeepsTitles ? shownTitle == title : shownStart.isAtSameMomentAs(start);
+
+/// The same for a portal schedule entry.
+bool isPortalMeeting(Map<String, dynamic> e, String title, DateTime start) =>
+    isMeeting(title: title, start: start, shownTitle: e['title'] as String?, shownStart: DateTime.parse(e['start'] as String));
+
+/// The same for an event from the room calendar.
+bool isProviderMeeting(ProviderEvent e, String title, DateTime start) =>
+    !e.allDay && isMeeting(title: title, start: start, shownTitle: e.title, shownStart: e.startTime);

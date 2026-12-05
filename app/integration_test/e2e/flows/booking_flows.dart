@@ -17,9 +17,9 @@ Future<void> bookingFlows(FlowRun run, WidgetTester tester) async {
     final result = await fixture.portalBook(t, start, start.add(const Duration(minutes: 30)));
     expect(result.status, 200, reason: 'the portal booked the room: ${result.body}');
 
-    await eventually(tester, () async => (await fixture.providerEventsTitled(t)).isNotEmpty,
+    await eventually(tester, () async => (await fixture.listProviderEvents()).any((e) => isProviderMeeting(e, t, start)),
         name: shot('5-provider'), what: '$t in the room calendar');
-    await waitFor(tester, nextLineContains(t), name: shot('5-tablet'));
+    await waitFor(tester, nextMeeting(tester, t, start), name: shot('5-tablet'));
   });
 
   await run.flow('6', () async {
@@ -60,14 +60,15 @@ Future<void> bookingFlows(FlowRun run, WidgetTester tester) async {
 
   await run.flow('7-checkin', () async {
     final t = config.title('7c');
+    final start = minute(const Duration(minutes: 2));
     try {
       await fixture.setSettings(checkIn: true);
-      await fixture.createProviderEvent(t, minute(const Duration(minutes: 2)), minute(const Duration(minutes: 22)));
+      await fixture.createProviderEvent(t, start, minute(const Duration(minutes: 22)));
 
       await waitFor(tester, actionButton('check_in'), name: shot('7c-button'));
       await tapSettled(tester, actionButton('check_in'));
       await waitFor(tester, find.text('checked_in'.tr), name: shot('7c-toast'));
-      await eventually(tester, () async => (await fixture.portalSchedule()).any((e) => e['title'] == t && e['checkedIn'] == true),
+      await eventually(tester, () async => (await fixture.portalSchedule()).any((e) => isPortalMeeting(e, t, start) && e['checkedIn'] == true),
           name: shot('7c-portal'), what: 'the meeting checked in, in the portal schedule');
     } finally {
       await fixture.deleteProviderEventsTitled(t);
