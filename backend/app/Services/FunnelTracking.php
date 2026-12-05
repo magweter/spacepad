@@ -94,6 +94,40 @@ final class FunnelTracking
     }
 
     /**
+     * The milestones for an Inertia response, or null when there are none.
+     *
+     * A visit inside the portal swaps the page without reloading it, so the scripts in the
+     * layout never see a milestone that lands on such a visit. The client reads this prop after
+     * every visit and passes the events on itself: to the GTM data layer as they are, and to
+     * Umami by name (loading Umami first if the page was opened without it).
+     *
+     * @return array{dataLayer: array<int, array<string, mixed>>, umami: array{scriptUrl: string, websiteId: string, events: array<int, string>}|null}|null
+     */
+    public static function inertiaProps(): ?array
+    {
+        $gtm = config('googletagmanager.enabled') && filled(config('googletagmanager.id'));
+        $umami = filled(config('services.umami.script_url')) && filled(config('services.umami.website_id'));
+
+        $dataLayer = $gtm
+            ? GoogleTagManager::getPushData()->map(fn ($item) => $item->toArray())->values()->all()
+            : [];
+        $umamiEvents = $umami ? self::umamiEvents() : [];
+
+        if ($dataLayer === [] && $umamiEvents === []) {
+            return null;
+        }
+
+        return [
+            'dataLayer' => $dataLayer,
+            'umami' => $umamiEvents === [] ? null : [
+                'scriptUrl' => config('services.umami.script_url'),
+                'websiteId' => config('services.umami.website_id'),
+                'events' => $umamiEvents,
+            ],
+        ];
+    }
+
+    /**
      * The funnel from first visit to conversion, or a page a milestone was queued for.
      */
     private static function isTrackedPage(): bool

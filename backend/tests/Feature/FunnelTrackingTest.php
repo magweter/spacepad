@@ -11,6 +11,7 @@ use App\Services\CalDAVService;
 use App\Services\FunnelTracking;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Facade;
+use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\GoogleTagManager\GoogleTagManagerFacade;
 
 uses(RefreshDatabase::class);
@@ -287,4 +288,34 @@ test('a queued milestone reaches umami as an event, without the ads conversion',
         ->assertSee('["purchase"]', false);
 
     expect(FunnelTracking::umamiEvents())->toBe(['purchase']);
+});
+
+test('a milestone that lands on an inertia visit arrives as the funnel prop', function () {
+    withUmami();
+    config()->set('services.google_conversion.send_to', 'AW-123/abc');
+    [$user] = activeUserWithWorkspace();
+
+    $this->actingAs($user)->get(route('billing.thanks'))->assertRedirect(route('dashboard'));
+
+    nextRequest();
+    $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
+        ->where('funnel.umami.events', ['purchase'])
+        ->where('funnel.umami.websiteId', 'umami-site-id')
+        ->where('funnel.dataLayer.0.event', 'purchase')
+        ->where('funnel.dataLayer.1.event', 'conversion')
+    );
+
+    // Once only.
+    nextRequest();
+    $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page->where('funnel', null));
+});
+
+test('the funnel prop is empty when no analytics is configured', function () {
+    config()->set('googletagmanager.enabled', false);
+    [$user] = activeUserWithWorkspace();
+
+    $this->actingAs($user)->get(route('billing.thanks'));
+
+    nextRequest();
+    $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page->where('funnel', null));
 });
