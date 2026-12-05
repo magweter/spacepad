@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:get/get.dart';
+import 'package:spacepad/models/calendar_outage.dart';
 import 'package:spacepad/models/display_block.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:spacepad/components/toast.dart';
@@ -74,6 +75,9 @@ class DashboardController extends GetxController {
   /// The room name the server sent with a block, for a tablet that started blocked and so never
   /// received its display.
   String? _blockedRoomName;
+
+  /// Tracks a calendar the server cannot read, and when that turns into "status unknown".
+  final CalendarOutage calendarOutage = CalendarOutage();
   // ignore: unused_field
   DateTime? _lastSuccessfulFetchAt;
 
@@ -447,10 +451,16 @@ class DashboardController extends GetxController {
       isOffline.value = false;
       isServerUnreachable.value = false;
       displayBlock.value = null;
+      calendarOutage.succeeded();
       _lastSuccessfulFetchAt = DateTime.now();
       _consecutiveFailures = 0;
       return true;
     } catch (e) {
+      if (DisplayBlock.isCalendarUnavailable(e)) {
+        onCalendarUnavailable(e as ApiException, DateTime.now());
+        return false;
+      }
+
       final block = DisplayBlock.fromError(e);
       if (block != null) {
         // Not a failure: the server answered. Drop the old meetings, so nothing suggests the room
@@ -471,6 +481,25 @@ class DashboardController extends GetxController {
       isServerUnreachable.value = !_isNoInternetError(e) && _isConnectivityError(e);
       _consecutiveFailures++;
       return false;
+    }
+  }
+
+  /// The server answered, but could not read the room's calendar. Within the grace period the last
+  /// known meetings stay, marked as possibly outdated; after it, or with nothing read before, the
+  /// screen says the status is unknown, so an empty day never reads as a free room. Polling stays
+  /// at the normal pace, so the screen recovers within a minute or two of the calendar coming back.
+  void onCalendarUnavailable(ApiException error, DateTime now) {
+    _blockedRoomName = error.displayName ?? _blockedRoomName;
+    _consecutiveFailures = 0;
+    isOffline.value = false;
+    isServerUnreachable.value = false;
+
+    if (calendarOutage.failed(now)) {
+      displayBlock.value = DisplayBlock.calendarUnavailable;
+      events.clear();
+      isDataStale.value = false;
+    } else {
+      isDataStale.value = true;
     }
   }
 
