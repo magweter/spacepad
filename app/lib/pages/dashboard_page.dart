@@ -166,6 +166,26 @@ class _DashboardPageState extends State<DashboardPage> {
 
   /// The clock and the status title: the chosen font in the classic theme, the display face in
   /// the glass theme.
+  /// The style of the room status line, the largest text on the display. The paused and status
+  /// unknown screens use it too, so their title sits at the same size as "Available" would.
+  TextStyle _statusTitleStyle(BuildContext context, DashboardController controller) {
+    // The glass theme has its own display face, which runs narrower and takes a size of its own.
+    if (controller.isGlassTheme) {
+      return _headlineStyle(controller, _sp(context, 56) * controller.titleScale);
+    }
+    // Set a little tighter than the font's own line height, so a title of two or three lines
+    // reads as one block instead of three loose rows.
+    final size = _sp(context, 44) * controller.titleScale;
+    return FontService.instance.getTextStyle(
+      fontFamily: controller.currentFontFamily.value,
+      fontSize: size,
+      fontWeight: FontWeight.w700,
+      color: Colors.white,
+      height: 1.15,
+      letterSpacing: -0.02 * size,
+    );
+  }
+
   TextStyle _headlineStyle(DashboardController controller, double fontSize) {
     if (controller.isGlassTheme) {
       return GlassTokens.displayFace(fontSize: fontSize);
@@ -232,30 +252,30 @@ class _DashboardPageState extends State<DashboardPage> {
         onTap: () => controller.refreshDisplayData(),
         child: Container(
           margin: EdgeInsets.only(top: isPhone ? 2.0 : 4.0),
-          padding: EdgeInsets.symmetric(horizontal: isPhone ? 8 : 10, vertical: isPhone ? 4 : 5),
+          padding: EdgeInsets.symmetric(horizontal: _sp(context, 14), vertical: _sp(context, 7)),
           decoration: BoxDecoration(
-            color: const Color(0xFFFBBF24).withOpacity(0.15),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: const Color(0xFFFBBF24).withOpacity(0.5), width: 1),
+            color: const Color(0xFFFBBF24).withOpacity(0.22),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: const Color(0xFFFBBF24).withOpacity(0.8), width: 1.5),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
                 offline ? Icons.wifi_off_rounded : (serverUnreachable ? Icons.cloud_off_rounded : Icons.sync_problem_rounded),
-                size: isPhone ? 13 : 15, color: const Color(0xFFFBBF24),
+                size: _sp(context, 20), color: const Color(0xFFFBBF24),
               ),
-              const SizedBox(width: 5),
+              SizedBox(width: _sp(context, 8)),
               Text(
                 offline ? 'no_internet_connection'.tr : (serverUnreachable ? 'server_unreachable'.tr : 'data_may_be_outdated'.tr),
                 style: TextStyle(
                   color: const Color(0xFFFBBF24),
-                  fontSize: isPhone ? 12 : 13,
-                  fontWeight: FontWeight.w500,
+                  fontSize: _sp(context, 18),
+                  fontWeight: FontWeight.w600,
                 ),
               ),
-              const SizedBox(width: 5),
-              Icon(Icons.refresh_rounded, size: isPhone ? 13 : 15, color: const Color(0xFFFBBF24)),
+              SizedBox(width: _sp(context, 8)),
+              Icon(Icons.refresh_rounded, size: _sp(context, 20), color: const Color(0xFFFBBF24)),
             ],
           ),
         ),
@@ -267,7 +287,6 @@ class _DashboardPageState extends State<DashboardPage> {
   /// is going on and who can change it. No meetings and no booking: they would suggest the room is
   /// free or in use, which the tablet does not know.
   Widget _buildBlocked(BuildContext context, DashboardController controller, bool isPhone, DisplayBlock block) {
-    final titleSize = _sp(context, 44);
     final (title, body) = switch (block) {
       DisplayBlock.paused => ('display_paused_title', 'display_paused_body'),
       DisplayBlock.calendarUnavailable => ('calendar_unavailable_title', 'calendar_unavailable_body'),
@@ -285,14 +304,8 @@ class _DashboardPageState extends State<DashboardPage> {
             children: [
               Text(
                 title.tr,
-                style: FontService.instance.getTextStyle(
-                  fontFamily: controller.currentFontFamily.value,
-                  fontSize: titleSize,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.white,
-                  height: 1.15,
-                  letterSpacing: -0.02 * titleSize,
-                ),
+                key: const ValueKey('display-blocked-title'),
+                style: _statusTitleStyle(context, controller),
               ),
               SizedBox(height: isPhone ? 8 : _sp(context, 14)),
               ConstrainedBox(
@@ -434,28 +447,7 @@ class _DashboardPageState extends State<DashboardPage> {
         SizedBox(height: space),
         Flexible(
           child: Obx(() {
-            // The glass theme has its own display face, which runs narrower and takes a size of
-            // its own.
-            if (controller.isGlassTheme) {
-              return StatusTitle(
-                text: controller.title,
-                style: _headlineStyle(controller, _sp(context, 56) * controller.titleScale),
-              );
-            }
-            // Set a little tighter than the font's own line height, so a title of two or three
-            // lines reads as one block instead of three loose rows.
-            final size = _sp(context, 44) * controller.titleScale;
-            return StatusTitle(
-              text: controller.title,
-              style: FontService.instance.getTextStyle(
-                fontFamily: controller.currentFontFamily.value,
-                fontSize: size,
-                fontWeight: FontWeight.w700,
-                color: Colors.white,
-                height: 1.15,
-                letterSpacing: -0.02 * size,
-              ),
-            );
+            return StatusTitle(text: controller.title, style: _statusTitleStyle(context, controller));
           }),
         ),
         // More room under the title than above it: the details belong to the title, but at a
