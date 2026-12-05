@@ -230,6 +230,15 @@ void main() {
     }
   }
 
+  testWidgets('classic leaves a little room between the title and the line under it', (tester) async {
+    addTearDown(tester.view.reset);
+    addTearDown(Get.reset);
+
+    // 1180x820: the dashboard scale is 820 / 750, so 10 points come out as 11.
+    final normal = await measure(tester, 'classic', null);
+    expect(normal.gap, greaterThanOrEqualTo(11));
+  });
+
   testWidgets('the stale label says the sync is interrupted', (tester) async {
     tester.view.physicalSize = const Size(1180, 820);
     tester.view.devicePixelRatio = 1;
