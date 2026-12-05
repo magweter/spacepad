@@ -43,7 +43,8 @@ Future<void> bookingFlows(FlowRun run, WidgetTester tester) async {
       return booked != null;
     }, name: shot('6-provider'), what: 'a 15 minute booking from now in the room calendar');
 
-    await eventually(tester, () async => (await fixture.portalSchedule()).any((e) => e['title'] == booked!.title && e['tablet'] == true),
+    // By time: an Outlook room may rename the booking to its organiser at any moment.
+    await eventually(tester, () async => (await fixture.portalSchedule()).any((e) => e['tablet'] == true && DateTime.parse(e['start'] as String).isAtSameMomentAs(booked!.startTime)),
         name: shot('6-portal'), what: 'the tablet booking in the portal schedule');
   });
 
@@ -52,14 +53,14 @@ Future<void> bookingFlows(FlowRun run, WidgetTester tester) async {
     await tester.pumpAndSettle();
     await tapSettled(tester, actionButton('+15 min'));
     await eventually(tester, () async {
-      final now = (await fixture.listProviderEvents()).where((e) => e.title == booked!.title && e.startTime == booked!.startTime).firstOrNull;
+      final now = (await fixture.listProviderEvents()).where((e) => !e.allDay && e.startTime.isAtSameMomentAs(booked!.startTime)).firstOrNull;
       return now != null && now.endTime.difference(now.startTime).inMinutes == 30;
     }, name: shot('7-extend'), what: 'the booking extended to 30 minutes in the room calendar');
 
     await tapSettled(tester, actionButton('end_now'));
     await tester.pumpAndSettle();
     await waitAvailable(tester, '7-ended');
-    await eventually(tester, () async => !(await fixture.listProviderEvents()).any((e) => e.title == booked!.title && e.startTime == booked!.startTime),
+    await eventually(tester, () async => !(await fixture.listProviderEvents()).any((e) => !e.allDay && e.startTime.isAtSameMomentAs(booked!.startTime)),
         name: shot('7-cancelled'), what: 'the booking gone from the room calendar');
   }, needs: ['6']);
 
