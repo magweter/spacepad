@@ -15,7 +15,6 @@
 
         {{-- Same funnel scripts as layouts.blank: these pages are the top of the funnel. --}}
         @includeWhen(\App\Services\FunnelTracking::shouldRenderScripts(), 'googletagmanager::head')
-        @includeWhen(\App\Services\FunnelTracking::shouldRenderUmami(), 'components.scripts.umami')
 
         @vite(['resources/css/inertia.css', 'resources/js/inertia.js'])
 

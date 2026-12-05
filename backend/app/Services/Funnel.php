@@ -6,10 +6,12 @@ use App\Enums\FunnelStep;
 use App\Models\FunnelEvent;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Services\Analytics\Umami;
 use Carbon\CarbonInterface;
 
 /**
- * Records the funnel in our own database, next to the Google Tag Manager events.
+ * Records the funnel in our own database, next to the Google Tag Manager events, and passes
+ * every step on to Umami.
  *
  * Tag Manager runs in the browser, so ad blockers drop part of it and none of it can be tied
  * to a workspace. These rows can, which is what per-account and per-cohort reporting needs.
@@ -21,13 +23,18 @@ class Funnel
      */
     public static function record(FunnelStep $step, ?Workspace $workspace, ?User $user = null, array $properties = [], ?CarbonInterface $occurredAt = null): FunnelEvent
     {
-        return FunnelEvent::create([
+        $event = FunnelEvent::create([
             'workspace_id' => $workspace?->id,
             'user_id' => $user?->id,
             'event' => $step->value,
             'properties' => $properties ?: null,
             'occurred_at' => $occurredAt ?? now(),
         ]);
+
+        // Analytics never gets in the way of recording the step itself.
+        rescue(fn () => Umami::fromFunnel($step, $workspace, $user, $properties), report: false);
+
+        return $event;
     }
 
     /**

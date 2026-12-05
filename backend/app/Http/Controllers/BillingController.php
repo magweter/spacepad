@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\CancellationReason;
 use App\Models\SubscriptionCancellation;
+use App\Services\Analytics\Umami;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -39,6 +40,8 @@ class BillingController extends Controller
         $checkout = $workspace->getCheckoutUrl(route('billing.thanks'));
 
         abort_if($checkout === null, 404);
+
+        Umami::event('checkout_started', ['displays' => $workspace->displays()->count()], $workspace, $user);
 
         return redirect()->away($checkout->url());
     }

@@ -2,6 +2,7 @@ import { createApp, h } from 'vue';
 import { createInertiaApp, router } from '@inertiajs/vue3';
 import { toast, toastError } from './Components/Toasts/toasts';
 import { reportFunnelEvents } from './funnelEvents';
+import { trackPage } from './analytics';
 
 // A response that is not an Inertia page never opens Inertia's full-screen modal. An expired
 // page (419) or session (401) reloads, which signs in again or gets a fresh token; a normal page
@@ -54,6 +55,8 @@ function flashToasts(page) {
 router.on('success', (event) => flashToasts(event.detail.page));
 // Only after a visit: on the first page load the layout's scripts already sent them.
 router.on('success', (event) => reportFunnelEvents(event.detail.page));
+// Umami: a pageview for every page shown, history navigation included (repeats are skipped).
+router.on('navigate', (event) => trackPage(event.detail.page?.props?.analytics));
 
 createInertiaApp({
     title: (title) => (title ? `${title} - Spacepad` : 'Spacepad'),
@@ -65,6 +68,7 @@ createInertiaApp({
     },
     setup({ el, App, props, plugin }) {
         flashToasts(props.initialPage);
+        trackPage(props.initialPage?.props?.analytics);
         const app = createApp({ render: () => h(App, props) });
         app.config.errorHandler = (error) => {
             console.error(error);

@@ -76,11 +76,14 @@ return [
         'cache_enabled' => env('EVENTS_CACHE_ENABLED', true),
     ],
 
-    // Umami web analytics (cloud only). Loads on the acquisition funnel, like GTM: see
-    // App\Services\FunnelTracking. Leave empty to load nothing, as self-hosted installs do.
+    // Umami web analytics, cloud only, independent of GTM. See App\Services\Analytics\Umami.
+    // website_id: the site shared with spacepad.io (acquisition funnel, milestones).
+    // app_website_id: optional second site for product usage inside the portal.
     'umami' => [
+        'enabled' => env('UMAMI_ENABLED', true),
         'script_url' => env('UMAMI_SCRIPT_URL'),
         'website_id' => env('UMAMI_WEBSITE_ID'),
+        'app_website_id' => env('UMAMI_APP_WEBSITE_ID'),
     ],
 
     'google_conversion' => [

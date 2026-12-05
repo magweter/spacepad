@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\WorkspaceRole;
 use App\Models\WorkspaceInvitation;
+use App\Services\Analytics\Umami;
 use App\Services\WorkspaceInvitationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -42,6 +43,8 @@ class WorkspaceInvitationController extends Controller
             WorkspaceRole::from($validated['role']),
             $user,
         );
+
+        Umami::event('member_invited', ['role' => $validated['role']], $workspace, $user);
 
         return back()->with('success', "Invitation sent to {$invitation->email}.");
     }

@@ -235,63 +235,7 @@ function gtmEvents(): array
         ->all();
 }
 
-/**
- * Umami follows the same rules as GTM: the funnel, never the boards or everyday use, and only
- * where it is configured, which a self-hosted install is not.
- */
-function withUmami(): void
-{
-    config()->set('services.umami.script_url', 'https://stats.example.com/s.js');
-    config()->set('services.umami.website_id', 'umami-site-id');
-}
-
-test('umami loads on the funnel and not on boards or the dashboard', function () {
-    withUmami();
-    [$user, $workspace] = activeUserWithWorkspace();
-    $board = Board::factory()->create(['workspace_id' => $workspace->id, 'user_id' => $user->id]);
-
-    $this->get(route('register'))->assertOk()->assertSee('umami-site-id', false);
-
-    nextRequest();
-    $this->actingAs($user)->get(route('dashboard'))->assertOk()->assertDontSee('umami-site-id', false);
-
-    nextRequest();
-    $this->get(route('boards.show', $board))->assertOk()->assertDontSee('umami-site-id', false);
-});
-
-test('umami does not load unless it is configured', function () {
-    config()->set('services.umami.script_url', null);
-    config()->set('services.umami.website_id', null);
-
-    $this->get(route('register'))->assertOk()->assertDontSee('stats.example.com', false);
-});
-
-test('umami loads without GTM', function () {
-    withUmami();
-    config()->set('googletagmanager.enabled', false);
-
-    $this->get(route('register'))->assertOk()
-        ->assertSee('umami-site-id', false)
-        ->assertDontSee('gtm.js', false);
-});
-
-test('a queued milestone reaches umami as an event, without the ads conversion', function () {
-    withUmami();
-    config()->set('services.google_conversion.send_to', 'AW-123/abc');
-    [$user] = activeUserWithWorkspace();
-
-    $this->actingAs($user)->get(route('billing.thanks'))->assertRedirect(route('dashboard'));
-
-    nextRequest();
-    $this->get(route('dashboard'))->assertOk()
-        ->assertSee('umami-site-id', false)
-        ->assertSee('["purchase"]', false);
-
-    expect(FunnelTracking::umamiEvents())->toBe(['purchase']);
-});
-
 test('a milestone that lands on an inertia visit arrives as the funnel prop', function () {
-    withUmami();
     config()->set('services.google_conversion.send_to', 'AW-123/abc');
     [$user] = activeUserWithWorkspace();
 
@@ -299,8 +243,6 @@ test('a milestone that lands on an inertia visit arrives as the funnel prop', fu
 
     nextRequest();
     $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
-        ->where('funnel.umami.events', ['purchase'])
-        ->where('funnel.umami.websiteId', 'umami-site-id')
         ->where('funnel.dataLayer.0.event', 'purchase')
         ->where('funnel.dataLayer.1.event', 'conversion')
     );
@@ -310,7 +252,7 @@ test('a milestone that lands on an inertia visit arrives as the funnel prop', fu
     $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page->where('funnel', null));
 });
 
-test('the funnel prop is empty when no analytics is configured', function () {
+test('the funnel prop is empty while GTM is switched off', function () {
     config()->set('googletagmanager.enabled', false);
     [$user] = activeUserWithWorkspace();
 

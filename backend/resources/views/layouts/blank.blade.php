@@ -21,7 +21,8 @@
         {{-- Acquisition funnel only, see App\Services\FunnelTracking: a board reloads on a
              wall all day and would otherwise outweigh every real visitor. --}}
         @includeWhen(\App\Services\FunnelTracking::shouldRenderScripts(), 'googletagmanager::head')
-        @includeWhen(\App\Services\FunnelTracking::shouldRenderUmami(), 'components.scripts.umami')
+        {{-- Umami: config for resources/js/analytics.js, null where nothing may be tracked. --}}
+        <script>window.spacepadAnalytics = @json(\App\Services\Analytics\Umami::clientConfig());</script>
 
         @vite(['resources/css/app.css', 'resources/js/app.js'])
 
