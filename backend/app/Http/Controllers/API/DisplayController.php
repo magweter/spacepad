@@ -231,6 +231,9 @@ class DisplayController extends ApiController
             ]);
 
             return $this->success(data: new EventResource($event), code: 201);
+        } catch (CalendarUnavailable) {
+            // Booking blind could double-book the room, so it is refused, and the tablet says why.
+            return $this->calendarUnavailable(Display::find($displayId));
         } catch (\Exception $e) {
             logger()->error('Room booking failed', [
                 'user_id' => $device->user_id,

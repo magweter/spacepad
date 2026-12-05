@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\DisplayStatus;
+use App\Exceptions\CalendarUnavailable;
 use App\Models\Display;
 use App\Models\Workspace;
 use App\Services\EventService;
@@ -186,7 +187,8 @@ class PortalScheduleController extends Controller
         } catch (Throwable $e) {
             report($e);
             // The service's own refusals (a booked slot, "only tablet bookings") say what is wrong.
-            $message = str_contains($e->getMessage(), 'not allowed') || str_contains($e->getMessage(), 'Only events')
+            $message = $e instanceof CalendarUnavailable
+                || str_contains($e->getMessage(), 'not allowed') || str_contains($e->getMessage(), 'Only events')
                 ? $e->getMessage() : $failed;
 
             return response()->json(['message' => $message], 422);
