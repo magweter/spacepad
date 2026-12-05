@@ -4,6 +4,7 @@ namespace App\Http\Controllers\API;
 
 use App\Data\PermissionResult;
 use App\Http\Controllers\Controller;
+use App\Models\Display;
 use Illuminate\Http\JsonResponse;
 
 class ApiController extends Controller
@@ -27,6 +28,26 @@ class ApiController extends Controller
 
         if ($permission->displayName !== null) {
             $response->setData([...(array) $response->getData(true), 'display' => ['name' => $permission->displayName]]);
+        }
+
+        return $response;
+    }
+
+    /**
+     * The display's calendar could not be read. A stable code, so the app can say the room's status
+     * is unknown instead of showing an empty, free-looking day. Apps from before this code treat it
+     * as any failed fetch and keep their last known meetings.
+     */
+    protected function calendarUnavailable(?Display $display): JsonResponse
+    {
+        $response = $this->error(
+            message: 'The calendar of this display could not be read.',
+            code: 503,
+            errorCode: 'calendar_unavailable',
+        );
+
+        if ($display !== null) {
+            $response->setData([...(array) $response->getData(true), 'display' => ['name' => $display->display_name ?: $display->name]]);
         }
 
         return $response;

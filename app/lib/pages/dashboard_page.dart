@@ -264,10 +264,15 @@ class _DashboardPageState extends State<DashboardPage> {
     });
   }
 
-  /// The screen of a paused display: the header, then what is going on and who can change it. No
-  /// meetings and no booking: they would suggest the room is in use.
+  /// The screen of a paused display, or of one whose calendar cannot be read: the header, then what
+  /// is going on and who can change it. No meetings and no booking: they would suggest the room is
+  /// free or in use, which the tablet does not know.
   Widget _buildBlocked(BuildContext context, DashboardController controller, bool isPhone, DisplayBlock block) {
     final titleSize = _sp(context, 44);
+    final (title, body) = switch (block) {
+      DisplayBlock.paused => ('display_paused_title', 'display_paused_body'),
+      DisplayBlock.calendarUnavailable => ('calendar_unavailable_title', 'calendar_unavailable_body'),
+    };
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -280,7 +285,7 @@ class _DashboardPageState extends State<DashboardPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'display_paused_title'.tr,
+                title.tr,
                 style: FontService.instance.getTextStyle(
                   fontFamily: controller.currentFontFamily.value,
                   fontSize: titleSize,
@@ -294,7 +299,7 @@ class _DashboardPageState extends State<DashboardPage> {
               ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: _sp(context, 620)),
                 child: Text(
-                  'display_paused_body'.tr,
+                  body.tr,
                   style: FontService.instance.getTextStyle(
                     fontFamily: controller.currentFontFamily.value,
                     fontSize: _sp(context, 20),
@@ -577,8 +582,9 @@ class _DashboardPageState extends State<DashboardPage> {
             );
           }
 
-          // Paused: say so instead of the room status, in grey, the colour of a display that is
-          // not in use. The header stays, so the admin actions remain reachable.
+          // Paused, or the calendar cannot be read: say so instead of the room status, in grey, the
+          // colour of a display that is not in use or whose status is unknown. The header stays, so
+          // the admin actions remain reachable.
           final block = controller.displayBlock.value;
           if (block != null) {
             return _buildFrame(
