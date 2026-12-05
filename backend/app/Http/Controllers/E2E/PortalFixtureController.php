@@ -158,16 +158,17 @@ class PortalFixtureController extends Controller
         // also recognised by its times in the organiser's own calendar.
         $ours = collect($gateway->listOwn($display, $from->copy()->subDay(), $to))
             ->filter(fn (array $e) => E2EGuard::isOurs($e))
-            ->map(fn (array $e) => Carbon::parse($e['start'])->getTimestamp().'-'.Carbon::parse($e['end'])->getTimestamp())
+            ->map(fn (array $e) => E2EGuard::slot(Carbon::parse($e['start']), Carbon::parse($e['end'])))
             // Bookings Spacepad made for this test display: Exchange may still list the room's copy
             // after the organiser's copy is gone.
             ->merge(Event::query()->where('display_id', $display->id)->get()
-                ->map(fn (Event $e) => $e->start->getTimestamp().'-'.$e->end->getTimestamp()))
+                ->map(fn (Event $e) => E2EGuard::slot($e->start, $e->end)))
+            ->merge(E2EGuard::rememberedSlots($display))
             ->flip();
 
         $blocking = collect($gateway->list($display, $from->copy()->subDay(), $to))
             ->reject(fn (array $e) => E2EGuard::isOurs($e)
-                || $ours->has(Carbon::parse($e['start'])->getTimestamp().'-'.Carbon::parse($e['end'])->getTimestamp()))
+                || $ours->has(E2EGuard::slot(Carbon::parse($e['start']), Carbon::parse($e['end']))))
             ->filter(fn (array $e) => Carbon::parse($e['start'])->lt($to) && Carbon::parse($e['end'])->gt($from))
             ->map(fn (array $e) => ['title' => $e['title'], 'start' => $e['start'], 'end' => $e['end']])
             ->values();

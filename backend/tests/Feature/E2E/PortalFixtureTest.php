@@ -126,6 +126,17 @@ it('does not count a Spacepad booking of the E2E display as busy', function () {
     expect($this->getJson("{$this->base}/room-status", $this->h)->assertOk()->json('busyNow'))->toBeFalse();
 });
 
+it('does not count the room copy of an E2E meeting that was already deleted as busy', function () {
+    // Exchange removes the room's copy some time after the organiser's copy is deleted.
+    $start = now()->addMinutes(2)->startOfMinute();
+    $end = $start->copy()->addMinutes(20);
+    $id = $this->postJson("{$this->base}/provider-events", ['title' => 'E2E-run-7c', 'start' => $start->toIso8601String(), 'end' => $end->toIso8601String()], $this->h)->json('id');
+    $this->deleteJson("{$this->base}/provider-events/{$id}", [], $this->h)->assertOk();
+    $this->gateway->room = [['id' => 'r1', 'title' => 'Test Organiser', 'start' => $start->toIso8601String(), 'end' => $end->toIso8601String(), 'allDay' => false]];
+
+    expect($this->getJson("{$this->base}/room-status", $this->h)->assertOk()->json('busyNow'))->toBeFalse();
+});
+
 it('returns a connect code that POST /api/auth/login accepts', function () {
     $code = $this->postJson("{$this->base}/connect-code", [], $this->h)->assertOk()->json('code');
 

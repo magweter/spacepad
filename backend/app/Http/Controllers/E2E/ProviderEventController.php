@@ -15,13 +15,10 @@ class ProviderEventController extends Controller
         $display = E2EGuard::display($display);
         $data = $request->validate(['title' => 'required|string', 'start' => 'required|date', 'end' => 'required|date', 'allDay' => 'boolean']);
 
-        $id = E2EGuard::gateway($display)->create(
-            $display,
-            E2EGuard::title($data['title']),
-            Carbon::parse($data['start']),
-            Carbon::parse($data['end']),
-            (bool) ($data['allDay'] ?? false),
-        );
+        $start = Carbon::parse($data['start']);
+        $end = Carbon::parse($data['end']);
+        $id = E2EGuard::gateway($display)->create($display, E2EGuard::title($data['title']), $start, $end, (bool) ($data['allDay'] ?? false));
+        E2EGuard::rememberSlot($display, $start, $end);
 
         return response()->json(['id' => $id], 201);
     }
@@ -37,13 +34,12 @@ class ProviderEventController extends Controller
             E2EGuard::title($data['title']);
         }
 
-        $gateway->update(
-            $display,
-            $eventId,
-            $data['title'] ?? null,
-            isset($data['start']) ? Carbon::parse($data['start']) : null,
-            isset($data['end']) ? Carbon::parse($data['end']) : null,
-        );
+        $start = isset($data['start']) ? Carbon::parse($data['start']) : null;
+        $end = isset($data['end']) ? Carbon::parse($data['end']) : null;
+        $gateway->update($display, $eventId, $data['title'] ?? null, $start, $end);
+        if ($start && $end) {
+            E2EGuard::rememberSlot($display, $start, $end);
+        }
 
         return response()->json(['ok' => true]);
     }
