@@ -58,14 +58,17 @@ Future<void> failureFlows(FlowRun run, WidgetTester tester) async {
       try {
         await requireFreeRoom();
         await fixture.createProviderEvent(t, start, end);
-        await waitFor(tester, meetingNow(tester, t, start, end), name: shot('F1-shown'));
+        // Built while the dashboard is up: on Outlook the finder needs the status title to know the
+        // time format, and the status unknown screen has none.
+        final meeting = meetingNow(tester, t, start, end);
+        await waitFor(tester, meeting, name: shot('F1-shown'));
 
         await fixture.breakToken();
         await eventually(tester, () async => await fixture.accountStatus() == 'error',
             name: shot('F1-account'), what: 'the account marked as needing a reconnect');
         // First the last known meetings, marked as possibly outdated: never a free room.
         await waitFor(tester, _stale, name: shot('F1-stale'));
-        expect(meetingNow(tester, t, start, end), findsWidgets, reason: 'the last known meeting stays during the grace period');
+        expect(meeting, findsWidgets, reason: 'the last known meeting stays during the grace period');
         expect(statusReads('available'.tr), findsNothing,
             reason: 'with a broken calendar account the tablet must not call an occupied room free');
         // After the grace period the tablet says it does not know, rather than guess.
@@ -75,7 +78,7 @@ Future<void> failureFlows(FlowRun run, WidgetTester tester) async {
       } finally {
         await fixture.restoreToken();
       }
-      await waitFor(tester, meetingNow(tester, t, start, end), name: shot('F1-restored'));
+      await waitFor(tester, meeting, name: shot('F1-restored'));
     } finally {
       await fixture.deleteProviderEventsTitled(t);
     }
