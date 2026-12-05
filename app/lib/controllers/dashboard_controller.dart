@@ -463,16 +463,7 @@ class DashboardController extends GetxController {
 
       final block = DisplayBlock.fromError(e);
       if (block != null) {
-        // Not a failure: the server answered. Drop the old meetings, so nothing suggests the room
-        // is in use or free, and keep polling at the normal pace, so the display comes back within
-        // a minute or two of being resumed or upgraded.
-        if (e is ApiException) _blockedRoomName = e.displayName;
-        displayBlock.value = block;
-        events.clear();
-        isDataStale.value = false;
-        isOffline.value = false;
-        isServerUnreachable.value = false;
-        _consecutiveFailures = 0;
+        onDisplayBlocked(block, e is ApiException ? e.displayName : null);
         return false;
       }
 
@@ -482,6 +473,21 @@ class DashboardController extends GetxController {
       _consecutiveFailures++;
       return false;
     }
+  }
+
+  /// The server answered that the display is paused. Not a failure: drop the old meetings, so
+  /// nothing suggests the room is in use or free, and keep polling at the normal pace, so the
+  /// display comes back within a minute or two of being resumed or upgraded.
+  void onDisplayBlocked(DisplayBlock block, String? roomName) {
+    _blockedRoomName = roomName;
+    displayBlock.value = block;
+    events.clear();
+    // The meetings are gone, so a calendar failure after the resume has nothing to fall back on.
+    calendarOutage.forget();
+    isDataStale.value = false;
+    isOffline.value = false;
+    isServerUnreachable.value = false;
+    _consecutiveFailures = 0;
   }
 
   /// The server answered, but could not read the room's calendar. Within the grace period the last
