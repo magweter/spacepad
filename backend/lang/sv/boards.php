@@ -5,7 +5,7 @@ return [
     'busy' => 'I användning',
     'transitioning' => 'Övergång',
     'check_in' => 'Checka in',
-    'error' => 'Fel',
+    'unknown' => 'Okänd',
     'available' => 'Tillgänglig',
     'available_until' => 'Tillgänglig till :time',
     'available_until_end_of_day' => 'Tillgänglig till dagens slut',

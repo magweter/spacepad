@@ -5,7 +5,7 @@ return [
     'busy' => 'Belegt',
     'transitioning' => 'Übergang',
     'check_in' => 'Einchecken',
-    'error' => 'Fehler',
+    'unknown' => 'Unbekannt',
     'available' => 'Verfügbar',
     'available_until' => 'Verfügbar bis :time',
     'available_until_end_of_day' => 'Verfügbar bis Tagesende',

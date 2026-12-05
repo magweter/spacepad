@@ -6,6 +6,7 @@ use App\Enums\EventSource;
 use App\Enums\EventStatus;
 use App\Enums\OutlookBookingMethod;
 use App\Enums\PermissionType;
+use App\Exceptions\CalendarUnavailable;
 use App\Helpers\DisplaySettings;
 use App\Models\Calendar;
 use App\Models\Display;
@@ -1139,7 +1140,7 @@ class EventService
                 );
             }
         } catch (Exception $e) {
-            logger()->warning('Failed to fetch Outlook events, returning empty', [
+            logger()->warning('Failed to fetch Outlook events', [
                 'outlook_account_id' => $outlookAccount?->id,
                 'calendar_id' => $calendar->calendar_id,
                 'display_id' => $display->id,
@@ -1147,7 +1148,7 @@ class EventService
                 'error' => $e->getMessage(),
             ]);
 
-            return collect();
+            throw CalendarUnavailable::because($e);
         }
 
         logger()->debug('fetchOutlookEvents: raw events from API', [
@@ -1172,13 +1173,13 @@ class EventService
                 endDateTime: $end ?? $display->getEndTime(),
             );
         } catch (Exception $e) {
-            logger()->warning('Failed to fetch Google events, returning empty', [
+            logger()->warning('Failed to fetch Google events', [
                 'google_account_id' => $calendar->googleAccount->id,
                 'display_id' => $display->id,
                 'error' => $e->getMessage(),
             ]);
 
-            return collect();
+            throw CalendarUnavailable::because($e);
         }
 
         // Get room email if this calendar has a room
@@ -1216,12 +1217,16 @@ class EventService
      */
     private function fetchCalDAVEvents(Calendar $calendar, Display $display, ?Carbon $start = null, ?Carbon $end = null): Collection
     {
-        $events = $this->caldavService->fetchEvents(
-            caldavAccount: $calendar->caldavAccount,
-            calendarId: $calendar->calendar_id,
-            startDateTime: $start ?? $display->getStartTime(),
-            endDateTime: $end ?? $display->getEndTime(),
-        );
+        try {
+            $events = $this->caldavService->fetchEvents(
+                caldavAccount: $calendar->caldavAccount,
+                calendarId: $calendar->calendar_id,
+                startDateTime: $start ?? $display->getStartTime(),
+                endDateTime: $end ?? $display->getEndTime(),
+            );
+        } catch (Exception $e) {
+            throw CalendarUnavailable::because($e);
+        }
 
         return collect($events)->map(fn ($e) => $this->sanitizeCalDAVEvent($e));
     }
