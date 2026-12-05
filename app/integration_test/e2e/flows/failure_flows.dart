@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
+import 'package:spacepad/models/calendar_outage.dart';
 
 import '../support/app_driver.dart';
 import '../support/wait.dart';
@@ -62,13 +63,15 @@ Future<void> failureFlows(FlowRun run, WidgetTester tester) async {
         await fixture.breakToken();
         await eventually(tester, () async => await fixture.accountStatus() == 'error',
             name: shot('F1-account'), what: 'the account marked as needing a reconnect');
-        // Give the tablet two polls on the broken account, then look.
-        await tester.pump(const Duration(seconds: 15));
-        expect(statusTitle.evaluate().isNotEmpty || _stale.evaluate().isNotEmpty, isTrue, reason: 'the tablet still shows its dashboard');
-        // ignore: avoid_print
-        print('E2E-OBSERVED F1 ${config.provider} broken account, tablet shows: ${visibleTexts().join(' / ')}');
+        // First the last known meetings, marked as possibly outdated: never a free room.
+        await waitFor(tester, _stale, name: shot('F1-stale'));
+        expect(meetingNow(tester, t, start, end), findsWidgets, reason: 'the last known meeting stays during the grace period');
         expect(statusReads('available'.tr), findsNothing,
             reason: 'with a broken calendar account the tablet must not call an occupied room free');
+        // After the grace period the tablet says it does not know, rather than guess.
+        await waitFor(tester, find.text('calendar_unavailable_title'.tr),
+            name: shot('F1-unknown'), timeout: CalendarOutage.grace + const Duration(minutes: 2));
+        expect(statusReads('available'.tr), findsNothing, reason: 'the unknown screen does not call the room free');
       } finally {
         await fixture.restoreToken();
       }
