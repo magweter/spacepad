@@ -58,3 +58,15 @@ bool isPortalMeeting(Map<String, dynamic> e, String title, DateTime start) =>
 /// The same for an event from the room calendar.
 bool isProviderMeeting(ProviderEvent e, String title, DateTime start) =>
     !e.allDay && isMeeting(title: title, start: start, shownTitle: e.title, shownStart: e.startTime);
+
+/// A slot [earliest] from now for [length], with the room calendar empty from now to its end, so
+/// the booking is the next meeting the tablet shows. The rooms are real and others book them too:
+/// when a real meeting comes first, the flow is skipped rather than failed.
+Future<DateTime> freeSlot(Duration earliest, Duration length) async {
+  final start = minute(earliest), end = start.add(length), now = DateTime.now();
+  final events = (await fixture.listProviderEvents()).where((e) => !e.allDay);
+  if (events.any((e) => e.startTime.isBefore(end) && e.endTime.isAfter(now))) {
+    throw FlowSkipped('a real meeting is booked in the room before ${start.hour}:${start.minute.toString().padLeft(2, '0')}');
+  }
+  return start;
+}

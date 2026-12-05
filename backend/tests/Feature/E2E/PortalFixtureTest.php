@@ -95,6 +95,21 @@ it('reports the room busy for a non-E2E meeting and free for an E2E leftover', f
         ->and($busy['blocking'][0]['title'])->toBe('Board meeting');
 });
 
+it('does not count an E2E meeting the room shows under its organiser name as busy', function () {
+    // A Microsoft 365 room mailbox replaces the subject with the organiser's name.
+    $start = now()->subMinutes(5)->toIso8601String();
+    $end = now()->addMinutes(25)->toIso8601String();
+    $this->gateway->own['a'] = ['id' => 'a', 'title' => 'E2E-run-2', 'start' => $start, 'end' => $end, 'allDay' => false];
+    $this->gateway->room = [['id' => 'r1', 'title' => 'Test Organiser', 'start' => $start, 'end' => $end, 'allDay' => false]];
+    $free = $this->getJson("{$this->base}/room-status", $this->h)->assertOk()->json();
+
+    $this->gateway->room[] = ['id' => 'r2', 'title' => 'Test Organiser', 'start' => now()->addMinutes(30)->toIso8601String(), 'end' => now()->addMinutes(50)->toIso8601String(), 'allDay' => false];
+    $busy = $this->getJson("{$this->base}/room-status", $this->h)->assertOk()->json();
+
+    expect($free['busyNow'])->toBeFalse()
+        ->and($busy['busyNow'])->toBeTrue();
+});
+
 it('returns a connect code that POST /api/auth/login accepts', function () {
     $code = $this->postJson("{$this->base}/connect-code", [], $this->h)->assertOk()->json('code');
 

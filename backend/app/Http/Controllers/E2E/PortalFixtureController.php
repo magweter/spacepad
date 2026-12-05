@@ -152,8 +152,17 @@ class PortalFixtureController extends Controller
         $from = now();
         $to = now()->addHour();
 
-        $blocking = collect(E2EGuard::gateway($display)->list($display, $from->copy()->subDay(), $to))
-            ->reject(fn (array $e) => E2EGuard::isOurs($e))
+        $gateway = E2EGuard::gateway($display);
+        // A Microsoft 365 room shows our meetings under the organiser's name, so an E2E meeting is
+        // also recognised by its times in the organiser's own calendar.
+        $ours = collect($gateway->listOwn($display, $from->copy()->subDay(), $to))
+            ->filter(fn (array $e) => E2EGuard::isOurs($e))
+            ->map(fn (array $e) => Carbon::parse($e['start'])->getTimestamp().'-'.Carbon::parse($e['end'])->getTimestamp())
+            ->flip();
+
+        $blocking = collect($gateway->list($display, $from->copy()->subDay(), $to))
+            ->reject(fn (array $e) => E2EGuard::isOurs($e)
+                || $ours->has(Carbon::parse($e['start'])->getTimestamp().'-'.Carbon::parse($e['end'])->getTimestamp()))
             ->filter(fn (array $e) => Carbon::parse($e['start'])->lt($to) && Carbon::parse($e['end'])->gt($from))
             ->map(fn (array $e) => ['title' => $e['title'], 'start' => $e['start'], 'end' => $e['end']])
             ->values();

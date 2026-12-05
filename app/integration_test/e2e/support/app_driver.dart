@@ -26,6 +26,16 @@ Finder statusReads(String text) => find.descendant(of: statusTitle, matching: te
 /// Runs the flows of one provider in order inside a single app session, and reports each one
 /// on its own line for the runner: `E2E-RESULT <pass|fail|skip> <provider> <flow> <seconds>`.
 /// A failed flow does not stop the others; a flow that [needs] a failed one is skipped.
+/// Thrown by a flow that cannot be checked for a reason outside Spacepad, such as a room that
+/// declines the test meeting. Reported as skipped with the reason, not as a failure.
+class FlowSkipped implements Exception {
+  final String reason;
+  FlowSkipped(this.reason);
+
+  @override
+  String toString() => 'skipped: $reason';
+}
+
 class FlowRun {
   final WidgetTester tester;
   final Map<String, bool> _passed = {};
@@ -56,6 +66,9 @@ class FlowRun {
       await body();
       _passed[name] = true;
       _report('pass', name, DateTime.now().difference(started).inSeconds);
+    } on FlowSkipped catch (e) {
+      _passed[name] = false;
+      _report('skip', name, DateTime.now().difference(started).inSeconds, e.reason);
     } catch (e) {
       _passed[name] = false;
       failures.add('$name: $e');

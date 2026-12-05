@@ -13,13 +13,18 @@ Future<void> bookingFlows(FlowRun run, WidgetTester tester) async {
 
   await run.flow('5', () async {
     final t = config.title('5');
-    final start = minute(const Duration(minutes: 120));
-    final result = await fixture.portalBook(t, start, start.add(const Duration(minutes: 30)));
-    expect(result.status, 200, reason: 'the portal booked the room: ${result.body}');
+    // After the bookings of flows 6 and 7 (now, up to 30 minutes), and removed again at the end.
+    final start = await freeSlot(const Duration(minutes: 45), const Duration(minutes: 30));
+    try {
+      final result = await fixture.portalBook(t, start, start.add(const Duration(minutes: 30)));
+      expect(result.status, 200, reason: 'the portal booked the room: ${result.body}');
 
-    await eventually(tester, () async => (await fixture.listProviderEvents()).any((e) => isProviderMeeting(e, t, start)),
-        name: shot('5-provider'), what: '$t in the room calendar');
-    await waitFor(tester, nextMeeting(tester, t, start), name: shot('5-tablet'));
+      await eventually(tester, () async => (await fixture.listProviderEvents()).any((e) => isProviderMeeting(e, t, start)),
+          name: shot('5-provider'), what: '$t in the room calendar');
+      await waitFor(tester, nextMeeting(tester, t, start), name: shot('5-tablet'));
+    } finally {
+      await fixture.deleteProviderEventsTitled(t);
+    }
   });
 
   await run.flow('6', () async {

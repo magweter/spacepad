@@ -14,6 +14,9 @@ class FakeProviderGateway implements ProviderGateway
     /** @var array<string, array> organizer-side events by id */
     public array $own = [];
 
+    /** @var array<int, array>|null the room's own view, when it differs from the organiser's (Outlook renames) */
+    public ?array $room = null;
+
     public function create(Display $display, string $title, Carbon $start, Carbon $end, bool $allDay = false): string
     {
         $id = 'ev'.(count($this->own) + 1);
@@ -44,7 +47,7 @@ class FakeProviderGateway implements ProviderGateway
 
     public function list(Display $display, Carbon $from, Carbon $to): array
     {
-        return array_values($this->own);
+        return $this->room ?? array_values($this->own);
     }
 
     public function listOwn(Display $display, Carbon $from, Carbon $to): array
