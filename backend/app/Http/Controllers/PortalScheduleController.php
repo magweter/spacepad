@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Enums\DisplayStatus;
+use App\Exceptions\BookingConflict;
+use App\Exceptions\CalendarUnavailable;
 use App\Models\Display;
 use App\Models\Workspace;
 use App\Services\EventService;
@@ -183,6 +185,10 @@ class PortalScheduleController extends Controller
             PortalEvents::forget($display);
 
             return response()->json(['message' => $done]);
+        } catch (BookingConflict) {
+            return response()->json(['message' => 'This time is already taken. Pick another time or duration.'], 422);
+        } catch (CalendarUnavailable $e) {
+            return response()->json(['message' => 'The calendar of this room can no longer be reached. Reconnect it under Calendars.'], 422);
         } catch (Throwable $e) {
             report($e);
             // The service's own refusals (a booked slot, "only tablet bookings") say what is wrong.

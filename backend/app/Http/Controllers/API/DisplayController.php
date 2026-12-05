@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\API;
 
 use App\Enums\DisplayStatus;
+use App\Exceptions\BookingConflict;
+use App\Exceptions\CalendarUnavailable;
 use App\Http\Requests\API\BookEventRequest;
 use App\Http\Resources\API\DisplayDataResource;
 use App\Http\Resources\API\DisplayResource;
@@ -224,6 +226,21 @@ class DisplayController extends ApiController
             ]);
 
             return $this->success(data: new EventResource($event), code: 201);
+        } catch (BookingConflict $e) {
+            logger()->info('Room booking refused: the slot is taken', [
+                'device_id' => $device->id,
+                'display_id' => $displayId,
+            ]);
+
+            return $this->error(message: 'Room could not be booked. There may be conflicting events during this time period. Please try a different time or duration.', code: 409);
+        } catch (CalendarUnavailable $e) {
+            logger()->warning('Room booking failed: the calendar is no longer reachable', [
+                'device_id' => $device->id,
+                'display_id' => $displayId,
+                'error' => $e->getPrevious()?->getMessage(),
+            ]);
+
+            return $this->error(message: $e->getMessage(), code: 422);
         } catch (\Exception $e) {
             logger()->error('Room booking failed', [
                 'user_id' => $device->user_id,

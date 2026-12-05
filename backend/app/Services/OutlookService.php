@@ -686,7 +686,7 @@ class OutlookService
                 // Throw exception for user errors (4xx) so the command can handle it
                 // Return null for server errors (5xx) to avoid marking display as error
                 if ($isUserError) {
-                    throw new Exception("Failed to create Outlook subscription: HTTP {$statusCode} - ".($responseBody['error']['message'] ?? $responseBody['message'] ?? 'Unknown error'));
+                    throw new Exception("Failed to create Outlook subscription: HTTP {$statusCode} - ".($responseBody['error']['message'] ?? $responseBody['message'] ?? 'Unknown error'), $statusCode);
                 }
 
                 return null;
