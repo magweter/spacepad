@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:spacepad/components/frosted_panel.dart';
+import 'package:spacepad/components/glass_theme.dart';
 import 'package:spacepad/date_format_helper.dart';
 import 'package:spacepad/services/font_service.dart';
 import 'package:tailwind_components/tailwind_components.dart';
@@ -48,13 +49,24 @@ class MeetingMetaRow extends StatelessWidget {
 
   /// The line under the room status, such as "Until the end of the day". The paused and status
   /// unknown screens set their explanation in it too, so every screen reads the same way.
+  ///
+  /// In the glass theme it is set like the line under the room name, lighter and with a soft
+  /// shadow, so it still reads on a background photo.
   static TextStyle subtitleStyle(BuildContext context, dynamic controller) {
-    return FontService.instance.getTextStyle(
+    final style = FontService.instance.getTextStyle(
       fontFamily: controller.currentFontFamily.value,
       fontSize: _scaled(context, controller, 30),
       fontWeight: FontWeight.w400,
       color: TWColors.gray_400,
     );
+    return _onScreen(style, controller);
+  }
+
+  static TextStyle _onScreen(TextStyle style, dynamic controller) {
+    if (controller.isGlassTheme != true) {
+      return style.copyWith(color: TWColors.gray_400);
+    }
+    return style.copyWith(color: GlassTokens.textOnPhoto, shadows: GlassTokens.photoShadow);
   }
 
   /// The organiser, unless showing it adds nothing.
@@ -83,7 +95,7 @@ class MeetingMetaRow extends StatelessWidget {
   Widget _subtitle(String subtitle, TextStyle style) {
     return Text(
       subtitle,
-      style: style.copyWith(color: TWColors.gray_400),
+      style: _onScreen(style, controller),
       softWrap: true,
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
