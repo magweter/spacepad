@@ -101,6 +101,14 @@ void main() {
       expect(CalendarOutage().failed(start), isTrue);
     });
 
+    test('after a pause there are no meetings to fall back on, so it shows at once', () {
+      final outage = CalendarOutage()..succeeded();
+      outage.failed(start);
+      outage.forget();
+
+      expect(outage.failed(start.add(const Duration(seconds: 1))), isTrue);
+    });
+
     test('a good read in between starts the wait again', () {
       final outage = CalendarOutage()..succeeded();
       outage.failed(start);
@@ -123,6 +131,16 @@ void main() {
       expect(controller.displayBlock.value, isNull);
       expect(controller.events, hasLength(1));
       expect(controller.isDataStale.value, isTrue);
+    });
+
+    test('a paused display resumed while its calendar is broken says unknown at once, not paused', () {
+      final controller = Get.put<DashboardController>(_FakeDashboardController(_settings('classic')));
+      controller.calendarOutage.succeeded();
+      controller.onDisplayBlocked(DisplayBlock.paused, null);
+
+      controller.onCalendarUnavailable(_unavailable, DateTime.now());
+
+      expect(controller.displayBlock.value, DisplayBlock.calendarUnavailable);
     });
 
     test('after the grace period: status unknown, and no meetings left to suggest otherwise', () {

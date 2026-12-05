@@ -15,6 +15,13 @@ class CalendarOutage {
     _since = null;
   }
 
+  /// The meetings on screen were dropped (the display was paused): there is nothing left to fall
+  /// back on, so the next failure says the status is unknown at once.
+  void forget() {
+    _hadRead = false;
+    _since = null;
+  }
+
   /// The calendar could not be read at [now]. True when the screen should say the status is unknown.
   bool failed(DateTime now) {
     _since ??= now;

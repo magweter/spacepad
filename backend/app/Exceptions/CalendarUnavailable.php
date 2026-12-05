@@ -16,4 +16,10 @@ class CalendarUnavailable extends RuntimeException
     {
         return new self('The calendar of this display could not be read.', 0, $previous);
     }
+
+    /** The last read failed moments ago; the provider is not asked again yet. */
+    public static function recently(): self
+    {
+        return new self('The calendar of this display could not be read.');
+    }
 }

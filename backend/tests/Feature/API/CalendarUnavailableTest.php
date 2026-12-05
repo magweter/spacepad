@@ -1,5 +1,7 @@
 <?php
 
+use App\Data\PermissionResult;
+use App\Exceptions\CalendarUnavailable;
 use App\Models\Calendar;
 use App\Models\Device;
 use App\Models\Display;
@@ -8,6 +10,8 @@ use App\Models\GoogleAccount;
 use App\Models\OutlookAccount;
 use App\Models\Room;
 use App\Models\User;
+use App\Services\DisplayService;
+use App\Services\EventService;
 use App\Services\GoogleService;
 use App\Services\OutlookService;
 use Google\Service\Calendar\Event;
@@ -127,6 +131,9 @@ it('does not cache a failed read, so the next request reads the calendar again',
         ->getJson("/api/displays/{$this->display->id}/data")
         ->assertStatus(503);
 
+    // The next tablet poll, a minute later, reads the calendar again.
+    $this->travel(61)->seconds();
+
     $events = $this->actingAs($this->device)
         ->getJson("/api/displays/{$this->display->id}/data")
         ->assertOk()
@@ -146,4 +153,34 @@ it('still answers an empty day when the calendar is readable and empty', functio
         ->getJson("/api/displays/{$this->display->id}/data")
         ->assertOk()
         ->assertJsonPath('data.events', []);
+});
+
+it('does not ask the provider again within the minute after a failed read', function () {
+    useGoogle($this);
+    $google = Mockery::mock(GoogleService::class);
+    $google->shouldReceive('fetchEvents')->once()->andThrow(new Exception('invalid_grant'));
+    $this->app->instance(GoogleService::class, $google);
+
+    // A tablet, a board and the cache warmer can all ask within the same minute: one provider call.
+    foreach (range(1, 3) as $ignored) {
+        $this->actingAs($this->device)
+            ->getJson("/api/displays/{$this->display->id}/data")
+            ->assertStatus(503)
+            ->assertJson(['error_code' => 'calendar_unavailable']);
+    }
+});
+
+it('refuses a tablet booking with calendar_unavailable when the calendar cannot be read', function () {
+    $displays = Mockery::mock(DisplayService::class);
+    $displays->shouldReceive('validateDisplayPermission')->andReturn(new PermissionResult(true));
+    $this->app->instance(DisplayService::class, $displays);
+
+    $events = Mockery::mock(EventService::class);
+    $events->shouldReceive('bookRoom')->andThrow(CalendarUnavailable::because(new Exception('invalid_grant')));
+    $this->app->instance(EventService::class, $events);
+
+    $this->actingAs($this->device)
+        ->postJson("/api/displays/{$this->display->id}/book", ['duration' => 30])
+        ->assertStatus(503)
+        ->assertJson(['error_code' => 'calendar_unavailable']);
 });

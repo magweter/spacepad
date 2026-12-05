@@ -23,6 +23,9 @@ use Illuminate\Support\Str;
 
 class EventService
 {
+    /** How long a failed provider read is remembered before the provider is asked again. */
+    private const UNAVAILABLE_SECONDS = 50;
+
     public function __construct(
         protected OutlookService $outlookService,
         protected GoogleService $googleService,
@@ -815,6 +818,36 @@ class EventService
      *
      * @throws Exception
      */
+    /**
+     * The meetings from the display's calendar provider.
+     *
+     * @throws CalendarUnavailable when the provider cannot be read
+     */
+    private function fetchExternalEvents(?Calendar $calendar, Display $display, Carbon $start, Carbon $end): Collection
+    {
+        $rawExternal = collect();
+        if ($calendar?->google_account_id) {
+            $rawExternal = $rawExternal->concat(
+                $this->fetchGoogleEvents($calendar, $display, $start, $end)
+                    ->map(fn ($e) => $e + ['source' => EventSource::GOOGLE])
+            );
+        }
+        if ($calendar?->outlook_account_id) {
+            $rawExternal = $rawExternal->concat(
+                $this->fetchOutlookEvents($calendar, $display, $start, $end)
+                    ->map(fn ($e) => $e + ['source' => EventSource::OUTLOOK])
+            );
+        }
+        if ($calendar?->caldav_account_id) {
+            $rawExternal = $rawExternal->concat(
+                $this->fetchCalDAVEvents($calendar, $display, $start, $end)
+                    ->map(fn ($e) => $e + ['source' => EventSource::CALDAV])
+            );
+        }
+
+        return $rawExternal;
+    }
+
     private function getAllEvents(Display $display, ?Carbon $start = null, ?Carbon $end = null): Collection
     {
         // This is the range asked of the calendar providers, not what a client gets back: callers
@@ -846,27 +879,21 @@ class EventService
             'is_room' => $calendar?->room ? true : false,
         ]);
 
-        // Fetch raw event data from external calendar APIs
-        $rawExternal = collect();
-        if ($calendar?->google_account_id) {
-            $rawExternal = $rawExternal->concat(
-                $this->fetchGoogleEvents($calendar, $display, $start, $end)
-                    ->map(fn ($e) => $e + ['source' => EventSource::GOOGLE])
-            );
-        }
-        if ($calendar?->outlook_account_id) {
-            $rawExternal = $rawExternal->concat(
-                $this->fetchOutlookEvents($calendar, $display, $start, $end)
-                    ->map(fn ($e) => $e + ['source' => EventSource::OUTLOOK])
-            );
-        }
-        if ($calendar?->caldav_account_id) {
-            $rawExternal = $rawExternal->concat(
-                $this->fetchCalDAVEvents($calendar, $display, $start, $end)
-                    ->map(fn ($e) => $e + ['source' => EventSource::CALDAV])
-            );
+        // A failed read is not cached as an empty day, but it is remembered briefly: a tablet, a
+        // board and the cache warmer asking within the same minute make one provider call, not one
+        // each (and not one token refresh attempt each).
+        $unavailableKey = $display->getEventsCacheKey().':unavailable';
+        if (Cache::has($unavailableKey)) {
+            throw CalendarUnavailable::recently();
         }
 
+        try {
+            $rawExternal = $this->fetchExternalEvents($calendar, $display, $start, $end);
+        } catch (CalendarUnavailable $e) {
+            Cache::put($unavailableKey, true, now()->addSeconds(self::UNAVAILABLE_SECONDS));
+
+            throw $e;
+        }
         logger()->debug('getAllEvents: raw external events fetched', [
             'display_id' => $display->id,
             'raw_count' => $rawExternal->count(),
