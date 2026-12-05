@@ -8,8 +8,8 @@ use Illuminate\Support\Str;
 use Spatie\GoogleTagManager\GoogleTagManagerFacade as GoogleTagManager;
 
 /**
- * Decides where Google Tag Manager loads, and reports the milestones on the way to a paid
- * subscription.
+ * Decides where analytics (Google Tag Manager and Umami) loads, and reports the milestones on
+ * the way to a paid subscription.
  *
  * GTM used to load on every page that extends the blank layout, which made the numbers
  * unusable: a board hangs on a wall and reloads all day, so one tv produced more pageviews
@@ -58,6 +58,80 @@ final class FunnelTracking
             return false;
         }
 
+        return self::isTrackedPage();
+    }
+
+    /**
+     * Whether the Umami script belongs on the page currently being rendered: the same pages as
+     * GTM, but switched on by its own settings.
+     */
+    public static function shouldRenderUmami(): bool
+    {
+        if (blank(config('services.umami.script_url')) || blank(config('services.umami.website_id'))) {
+            return false;
+        }
+
+        return self::isTrackedPage();
+    }
+
+    /**
+     * The milestones queued for this request, as Umami event names.
+     *
+     * They ride on the GTM data layer, which already carries them across a redirect, whether or
+     * not GTM itself is switched on. The Google Ads conversion is left out: it is the purchase
+     * again, in the shape Ads wants.
+     *
+     * @return array<int, string>
+     */
+    public static function umamiEvents(): array
+    {
+        return GoogleTagManager::getPushData()
+            ->map(fn ($item) => $item->toArray()['event'] ?? null)
+            ->filter(fn ($event) => is_string($event) && $event !== 'conversion')
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    /**
+     * The milestones for an Inertia response, or null when there are none.
+     *
+     * A visit inside the portal swaps the page without reloading it, so the scripts in the
+     * layout never see a milestone that lands on such a visit. The client reads this prop after
+     * every visit and passes the events on itself: to the GTM data layer as they are, and to
+     * Umami by name (loading Umami first if the page was opened without it).
+     *
+     * @return array{dataLayer: array<int, array<string, mixed>>, umami: array{scriptUrl: string, websiteId: string, events: array<int, string>}|null}|null
+     */
+    public static function inertiaProps(): ?array
+    {
+        $gtm = config('googletagmanager.enabled') && filled(config('googletagmanager.id'));
+        $umami = filled(config('services.umami.script_url')) && filled(config('services.umami.website_id'));
+
+        $dataLayer = $gtm
+            ? GoogleTagManager::getPushData()->map(fn ($item) => $item->toArray())->values()->all()
+            : [];
+        $umamiEvents = $umami ? self::umamiEvents() : [];
+
+        if ($dataLayer === [] && $umamiEvents === []) {
+            return null;
+        }
+
+        return [
+            'dataLayer' => $dataLayer,
+            'umami' => $umamiEvents === [] ? null : [
+                'scriptUrl' => config('services.umami.script_url'),
+                'websiteId' => config('services.umami.website_id'),
+                'events' => $umamiEvents,
+            ],
+        ];
+    }
+
+    /**
+     * The funnel from first visit to conversion, or a page a milestone was queued for.
+     */
+    private static function isTrackedPage(): bool
+    {
         $route = request()->route()?->getName();
 
         if ($route !== null && Str::is(self::UNTRACKED_ROUTES, $route)) {
@@ -65,7 +139,7 @@ final class FunnelTracking
         }
 
         // A milestone fired on a POST arrives here after a redirect, on a page that is not
-        // itself part of the funnel. Loading GTM for that one request is the whole point of
+        // itself part of the funnel. Loading analytics for that one request is the whole point of
         // the event, so it wins over the route list.
         if (self::hasQueuedEvents()) {
             return true;
