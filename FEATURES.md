@@ -191,8 +191,7 @@ Part of the same **Configure display** screen, in the Branding, State texts and 
     amber when a meeting is about to start or end or check-in is due, and grey while the tablet is
     offline or cannot reach the server; the status always comes with a word on screen. A status change
     crossfades instead of jumping. A background image still works and sits under the glow; the line under the status and
-    the line under the room name are set lighter with a soft shadow so they stay readable on a photo
-    (in the classic theme too).
+    the line under the room name are set lighter with a soft shadow so they stay readable on a photo (classic keeps them flat grey).
 - Upload a custom **logo** (shown on the display)
 - Upload a custom **background image** or choose from built-in backgrounds
 - Choose a **font family**: Inter, Roboto, Open Sans, Lato, Poppins, Montserrat
