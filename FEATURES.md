@@ -96,6 +96,19 @@ day shown, not just today.
 - The tablet keeps checking at the normal pace and shows the room again within a minute or two of
   being resumed or upgraded
 
+### Calendar Unavailable (Status Unknown)
+- When the server cannot read a display's calendar (an expired or revoked token, missing permissions,
+  a provider outage), it never serves that as an empty, free-looking day and never caches it. The
+  tablet API answers 503 with `error_code: calendar_unavailable` and the room name
+- The tablet keeps its last known meetings for three minutes, with the "Possibly outdated" indicator,
+  so a short outage does not blank the room. After that, or at once when it has nothing read before,
+  it shows a grey screen titled "Room status unavailable" that asks to have an admin check the
+  calendar connection in the portal. No meetings, no booking, LED strips neutral, admin actions in the
+  header; it recovers on its own at the normal polling pace
+- Older app versions treat the answer as any failed fetch: last known meetings plus the "Possibly
+  outdated" indicator, never a free room
+- Boards show such a room in grey as "Unknown"; the portal marks it as a calendar that could not be read
+
 ### App Version
 - The app sends its version (`X-App-Version`, as in pubspec: 1.6.6+22) with every request; the device
   stores it when it changes
