@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:spacepad/components/action_panel.dart';
+import 'package:spacepad/components/meeting_meta_row.dart';
 import 'package:spacepad/components/status_title.dart';
 import 'package:spacepad/controllers/dashboard_controller.dart';
 import 'package:spacepad/exceptions/api_exception.dart';
@@ -186,7 +187,9 @@ void main() {
     }
   }
 
-  Future<double> titleSize(WidgetTester tester, String theme, DisplayBlock? block) async {
+  /// The title size, the size of the line under it and the gap between the two, on the normal
+  /// screen of a free room ([block] null) or on a paused or status unknown screen.
+  Future<({double title, double sub, double gap})> measure(WidgetTester tester, String theme, DisplayBlock? block) async {
     tester.view.physicalSize = const Size(1180, 820);
     tester.view.devicePixelRatio = 1;
     await tester.pumpWidget(const SizedBox());
@@ -199,21 +202,32 @@ void main() {
       home: const DashboardPage(),
     ));
     await tester.pump();
-    final finder = block == null
-        ? find.descendant(of: find.byType(StatusTitle), matching: find.byType(Text))
+    final title = block == null
+        ? find.descendant(of: find.byType(StatusTitle), matching: find.byType(Text)).first
         : find.byKey(const ValueKey('display-blocked-title'));
-    return tester.widget<Text>(finder.first).style!.fontSize!;
+    final sub = block == null
+        ? find.descendant(of: find.byType(MeetingMetaRow), matching: find.text(controller.subtitle)).first
+        : find.byKey(const ValueKey('display-blocked-body'));
+    return (
+      title: tester.widget<Text>(title).style!.fontSize!,
+      sub: tester.widget<Text>(sub).style!.fontSize!,
+      gap: tester.getTopLeft(sub).dy - tester.getBottomLeft(title).dy,
+    );
   }
 
   for (final theme in ['classic', 'glass']) {
-    testWidgets('the paused and unknown titles are as large as the room status title ($theme)', (tester) async {
-      addTearDown(tester.view.reset);
-      addTearDown(Get.reset);
+    for (final block in DisplayBlock.values) {
+      testWidgets('the ${block.name} screen is set like the room status ($theme)', (tester) async {
+        addTearDown(tester.view.reset);
+        addTearDown(Get.reset);
 
-      final normal = await titleSize(tester, theme, null);
-      expect(await titleSize(tester, theme, DisplayBlock.calendarUnavailable), normal);
-      expect(await titleSize(tester, theme, DisplayBlock.paused), normal);
-    });
+        final normal = await measure(tester, theme, null);
+        final blocked = await measure(tester, theme, block);
+        expect(blocked.title, normal.title);
+        expect(blocked.sub, normal.sub);
+        expect(blocked.gap, normal.gap);
+      });
+    }
   }
 
   testWidgets('the stale label says the sync is interrupted', (tester) async {

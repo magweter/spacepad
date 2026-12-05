@@ -308,18 +308,13 @@ class _DashboardPageState extends State<DashboardPage> {
                 key: const ValueKey('display-blocked-title'),
                 style: _statusTitleStyle(context, controller),
               ),
-              SizedBox(height: isPhone ? 8 : _sp(context, 14)),
+              // Straight under the title, as "Until the end of the day" sits under "Available".
               ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: _sp(context, 620)),
+                constraints: BoxConstraints(maxWidth: _sp(context, 900)),
                 child: Text(
                   body.tr,
-                  style: FontService.instance.getTextStyle(
-                    fontFamily: controller.currentFontFamily.value,
-                    fontSize: _sp(context, 20),
-                    fontWeight: FontWeight.w400,
-                    color: TWColors.gray_400,
-                    height: 1.4,
-                  ),
+                  key: const ValueKey('display-blocked-body'),
+                  style: MeetingMetaRow.subtitleStyle(context, controller),
                 ),
               ),
             ],

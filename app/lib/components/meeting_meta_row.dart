@@ -38,10 +38,23 @@ class MeetingMetaRow extends StatelessWidget {
 
   /// Same scale as the rest of the dashboard, see DashboardPage._sp, times the text size step
   /// chosen for the meeting details.
-  double _sp(BuildContext context, double size) {
+  double _sp(BuildContext context, double size) => _scaled(context, controller, size);
+
+  static double _scaled(BuildContext context, dynamic controller, double size) {
     final s = MediaQuery.of(context).size.shortestSide;
     final double step = controller.detailsScale;
     return (size * (s / 750).clamp(0.5, 1.3) * step).roundToDouble();
+  }
+
+  /// The line under the room status, such as "Until the end of the day". The paused and status
+  /// unknown screens set their explanation in it too, so every screen reads the same way.
+  static TextStyle subtitleStyle(BuildContext context, dynamic controller) {
+    return FontService.instance.getTextStyle(
+      fontFamily: controller.currentFontFamily.value,
+      fontSize: _scaled(context, controller, 30),
+      fontWeight: FontWeight.w400,
+      color: TWColors.gray_400,
+    );
   }
 
   /// The organiser, unless showing it adds nothing.
