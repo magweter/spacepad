@@ -69,9 +69,11 @@ class FlowRun {
     } on FlowSkipped catch (e) {
       _passed[name] = false;
       _report('skip', name, DateTime.now().difference(started).inSeconds, e.reason);
-    } catch (e) {
+    } catch (e, stack) {
       _passed[name] = false;
       failures.add('$name: $e');
+      // ignore: avoid_print
+      print('E2E-STACK $name\n${stack.toString().split('\n').take(12).join('\n')}');
       _report('fail', name, DateTime.now().difference(started).inSeconds, e.toString().split('\n').take(6).join(' | '));
     }
   }

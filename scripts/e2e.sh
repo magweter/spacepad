@@ -128,6 +128,11 @@ JSON
     --driver=test_driver/e2e_driver.dart --target=integration_test/e2e/e2e_test.dart \
     -d "$UDID" --dart-define-from-file="$defines" > "$REPORT_DIR/$p.log" 2>&1
   rm -f "$defines"
+  # A failed build can leave an older app on the simulator that then runs: never report that.
+  if grep -q "Could not build the application\|Failed to build" "$REPORT_DIR/$p.log"; then
+    echo "E2E-RESULT fail $p build 0 the app did not build, see $p.log" >> "$RESULTS"
+    continue
+  fi
   grep -o 'E2E-RESULT .*' "$REPORT_DIR/$p.log" >> "$RESULTS"
   grep -o 'E2E-OBSERVED .*' "$REPORT_DIR/$p.log" >> "$REPORT_DIR/observed.txt" 2>/dev/null
   grep -q "E2E-RESULT" "$REPORT_DIR/$p.log" || echo "E2E-RESULT fail $p run 0 the app did not start, see $p.log" >> "$RESULTS"

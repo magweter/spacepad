@@ -54,13 +54,14 @@ Future<void> failureFlows(FlowRun run, WidgetTester tester) async {
     final t = config.title('F1');
     final start = minute(const Duration(minutes: -5)), end = minute(const Duration(minutes: 25));
     // The outer finally removes the meeting also when a check fails: a leftover would hold the room for F2.
+    // Built while the dashboard is up: on Outlook the finder needs the status title to know the
+    // time format, and the status unknown screen has none.
+    late final Finder meeting;
     try {
       try {
         await requireFreeRoom();
         await fixture.createProviderEvent(t, start, end);
-        // Built while the dashboard is up: on Outlook the finder needs the status title to know the
-        // time format, and the status unknown screen has none.
-        final meeting = meetingNow(tester, t, start, end);
+        meeting = meetingNow(tester, t, start, end);
         await waitFor(tester, meeting, name: shot('F1-shown'));
 
         await fixture.breakToken();
