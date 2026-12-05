@@ -19,9 +19,15 @@ class DisplayPage extends StatelessWidget {
 
     return Scaffold(
       resizeToAvoidBottomInset: true,
-      body: SingleChildScrollView(
-        child: SafeArea(
-          child: Stack(
+      // Scrolls only when the content does not fit; filling exactly the safe area, so that opening
+      // the display dropdown does not scroll the page.
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: Stack(
+            fit: StackFit.passthrough,
             children: [
               // Logout button at top right
               Positioned(
@@ -81,7 +87,6 @@ class DisplayPage extends StatelessWidget {
               Container(
               padding: const EdgeInsets.fromLTRB(20, 20, 20, 60),
               alignment: Alignment.center,
-              height: MediaQuery.sizeOf(context).height,
               child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
@@ -193,7 +198,9 @@ class DisplayPage extends StatelessWidget {
               ),
             ],
           ),
-        )
+            ),
+          ),
+        ),
       ),
     );
   }
