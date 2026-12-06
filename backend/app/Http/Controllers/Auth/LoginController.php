@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Models\User;
 use App\Notifications\MagicLoginNotification;
+use App\Services\Analytics\Umami;
 use App\Support\AuthPageUrls;
 use App\Support\MagicLoginLink;
 use Illuminate\Http\RedirectResponse;
@@ -57,6 +58,8 @@ class LoginController extends Controller
 
         $loginUrl = MagicLoginLink::create($user);
         $user->notify(new MagicLoginNotification($loginUrl));
+
+        Umami::event('magic_link_sent', ['flow' => 'login'], null, $user);
 
         return redirect()
             ->back()

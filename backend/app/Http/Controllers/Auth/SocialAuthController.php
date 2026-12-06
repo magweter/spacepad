@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Enums\OAuthDriver;
 use App\Events\UserRegistered;
 use App\Models\User;
+use App\Services\Analytics\Umami;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Str;
 use Laravel\Socialite\Facades\Socialite;
@@ -41,6 +42,7 @@ abstract class SocialAuthController extends AuthController
             $alreadyLinked = User::where($this->driver.'_id', $socialUser->getId())->exists();
 
             if (! $alreadyLinked && ! $this->providerVerifiedEmail($socialUser)) {
+                Umami::event('login_failed', ['method' => (string) $this->driver, 'reason' => 'unverified_email']);
                 logger()->warning('Social login refused: provider has not verified the e-mail address', [
                     'provider' => $this->driver,
                     'ip' => request()->ip(),
@@ -52,6 +54,8 @@ abstract class SocialAuthController extends AuthController
             }
 
             if (! User::isAllowedLogin($socialUser->getEmail())) {
+                Umami::event('login_failed', ['method' => (string) $this->driver, 'reason' => 'not_allowed']);
+
                 return redirect()
                     ->route('login')
                     ->with('error', 'Your organization or email is not allowed to log in.');
@@ -62,6 +66,7 @@ abstract class SocialAuthController extends AuthController
             return $this->authenticateUser($user);
         } catch (\Exception $e) {
             report($e);
+            Umami::event('login_failed', ['method' => (string) $this->driver, 'reason' => 'provider_error']);
             logger()->error('Social authentication failed', [
                 'provider' => $this->driver,
                 'error' => $e->getMessage(),

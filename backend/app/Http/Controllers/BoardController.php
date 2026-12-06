@@ -10,6 +10,7 @@ use App\Http\Requests\UpdateBoardRequest;
 use App\Models\Board;
 use App\Models\Display;
 use App\Models\Event;
+use App\Services\Analytics\Umami;
 use App\Services\EventService;
 use App\Services\ImageService;
 use Illuminate\Contracts\Foundation\Application;
@@ -102,6 +103,8 @@ class BoardController extends Controller
             'is_public' => $isPublic,
             'public_token' => $isPublic ? Str::random(32) : null,
         ]);
+
+        Umami::event('board_created', ['theme' => $board->theme, 'view_mode' => $board->view_mode], $selectedWorkspace, $user);
 
         // Handle logo upload after board is created
         if ($request->hasFile('logo')) {

@@ -21,11 +21,12 @@
         {{-- Acquisition funnel only, see App\Services\FunnelTracking: a board reloads on a
              wall all day and would otherwise outweigh every real visitor. --}}
         @includeWhen(\App\Services\FunnelTracking::shouldRenderScripts(), 'googletagmanager::head')
+        {{-- Umami: config for resources/js/analytics.js, null where nothing may be tracked. --}}
+        <script>window.spacepadAnalytics = @json(\App\Services\Analytics\Umami::clientConfig());</script>
 
         @vite(['resources/css/app.css', 'resources/js/app.js'])
 
         @stack('styles')
-        @includeWhen(config('services.clarity.tag_code'), 'components.scripts.clarity')
         @include('components.scripts.faro')
     </head>
     <body class="h-full @yield('body-classes')">

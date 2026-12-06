@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\RegisterRequest;
 use App\Models\User;
 use App\Notifications\MagicLoginNotification;
+use App\Services\Analytics\Umami;
 use App\Support\AuthPageUrls;
 use App\Support\MagicLoginLink;
 use Illuminate\Http\RedirectResponse;
@@ -68,6 +69,8 @@ class RegisterController extends Controller
         $loginUrl = MagicLoginLink::create($user);
         $user->notify(new MagicLoginNotification($loginUrl));
 
+        Umami::event('magic_link_sent', ['flow' => 'register'], null, $user);
+
         return redirect()
             ->back()
             ->with('registered', true)
@@ -105,6 +108,8 @@ class RegisterController extends Controller
         if ($user) {
             $loginUrl = MagicLoginLink::create($user);
             $user->notify(new MagicLoginNotification($loginUrl));
+
+            Umami::event('magic_link_sent', ['flow' => 'resend'], null, $user);
         }
 
         return redirect()->route('register')

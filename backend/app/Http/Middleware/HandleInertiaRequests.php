@@ -4,7 +4,9 @@ namespace App\Http\Middleware;
 
 use App\Enums\WorkspaceRole;
 use App\Models\PortalAlert;
+use App\Services\Analytics\Umami;
 use App\Services\FreePlanDisplayLimit;
+use App\Services\FunnelTracking;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -45,6 +47,10 @@ class HandleInertiaRequests extends Middleware
                 : [],
             // Displays the free plan paused, for the popup that opens once per sign-in.
             'planPause' => fn () => $user && $user->isOnboarded() ? $this->planPause($request) : null,
+            // GTM data layer events queued for this visit, for resources/js/funnelEvents.js.
+            'funnel' => fn () => FunnelTracking::inertiaProps(),
+            // Umami: which site this page belongs to, its clean path and the account pseudonym.
+            'analytics' => fn () => Umami::clientConfig(),
             'app' => [
                 'selfHosted' => (bool) config('settings.is_self_hosted'),
                 'recaptchaSiteKey' => config('recaptchav3.sitekey') ?: null,

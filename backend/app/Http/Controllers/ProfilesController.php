@@ -10,6 +10,7 @@ use App\Models\Display;
 use App\Models\DisplayProfile;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Services\Analytics\Umami;
 use App\Services\ImageService;
 use App\Support\DisplaySettingsForm;
 use App\Support\PortalShell;
@@ -104,6 +105,8 @@ class ProfilesController extends Controller
         ]);
 
         $this->applySettings($profile, $request);
+
+        Umami::event('profile_created', [], $workspace, $user);
 
         return redirect()->route('profiles.edit', $profile)
             ->with('success', 'Profile created.');
