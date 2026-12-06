@@ -277,4 +277,42 @@ void main() {
 
     expect(find.text('Synchronisatie onderbroken'), findsOneWidget);
   });
+
+  testWidgets('the label says the calendar is unavailable while the server cannot read it', (tester) async {
+    tester.view.physicalSize = const Size(1180, 820);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    addTearDown(Get.reset);
+
+    final controller = Get.put<DashboardController>(_FakeDashboardController(_settings('classic')));
+    controller.events.assignAll([_meetingNow()]);
+    controller.calendarOutage.succeeded();
+    controller.onCalendarUnavailable(_unavailable, DateTime.now());
+    await tester.pumpWidget(GetMaterialApp(
+      translations: AppTranslations(),
+      locale: const Locale('nl'),
+      home: const DashboardPage(),
+    ));
+    await tester.pump();
+
+    expect(find.text('Kalender onbeschikbaar'), findsOneWidget);
+    expect(find.text('Synchronisatie onderbroken'), findsNothing);
+
+    // Any other failure afterwards is a sync problem again, not a calendar one.
+    controller.isCalendarUnavailable.value = false;
+    await tester.pump();
+    expect(find.text('Synchronisatie onderbroken'), findsOneWidget);
+  });
+
+  test('a successful read clears the calendar label', () {
+    addTearDown(Get.reset);
+    final controller = Get.put<DashboardController>(_FakeDashboardController(_settings('classic')));
+    controller.events.assignAll([_meetingNow()]);
+    controller.calendarOutage.succeeded();
+    controller.onCalendarUnavailable(_unavailable, DateTime.now());
+    expect(controller.isCalendarUnavailable.value, isTrue);
+
+    controller.onDisplayBlocked(DisplayBlock.paused, null);
+    expect(controller.isCalendarUnavailable.value, isFalse);
+  });
 }

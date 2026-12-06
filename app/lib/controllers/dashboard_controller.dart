@@ -57,6 +57,11 @@ class DashboardController extends GetxController {
 
   // Stale data indicator
   final RxBool isDataStale = RxBool(false);
+
+  /// The server answers, but cannot read the room's calendar, and the grace period still keeps the
+  /// last known meetings on screen. Lets the stale label say so, so an admin looks at the calendar
+  /// connection in the portal rather than at the network.
+  final RxBool isCalendarUnavailable = RxBool(false);
   final RxBool isOffline = RxBool(false);
   final RxBool isServerUnreachable = RxBool(false);
 
@@ -423,6 +428,7 @@ class DashboardController extends GetxController {
           .toList();
 
       isDataStale.value = false;
+      isCalendarUnavailable.value = false;
       isOffline.value = false;
       isServerUnreachable.value = false;
       displayBlock.value = null;
@@ -443,6 +449,7 @@ class DashboardController extends GetxController {
       }
 
       isDataStale.value = true;
+      isCalendarUnavailable.value = false;
       isOffline.value = _isNoInternetError(e);
       isServerUnreachable.value = !_isNoInternetError(e) && _isConnectivityError(e);
       _consecutiveFailures++;
@@ -460,6 +467,7 @@ class DashboardController extends GetxController {
     // The meetings are gone, so a calendar failure after the resume has nothing to fall back on.
     calendarOutage.forget();
     isDataStale.value = false;
+    isCalendarUnavailable.value = false;
     isOffline.value = false;
     isServerUnreachable.value = false;
     _consecutiveFailures = 0;
@@ -479,8 +487,10 @@ class DashboardController extends GetxController {
       displayBlock.value = DisplayBlock.calendarUnavailable;
       events.clear();
       isDataStale.value = false;
+      isCalendarUnavailable.value = false;
     } else {
       isDataStale.value = true;
+      isCalendarUnavailable.value = true;
     }
   }
 

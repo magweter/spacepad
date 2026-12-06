@@ -253,39 +253,45 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
+  /// The amber label under the header while the screen may be out of date, with the reason, so
+  /// whoever looks at it knows where to look: the network, the server, or the calendar connection
+  /// in the portal. Tapping it retries at once.
   Widget _buildStaleIndicator(BuildContext context, bool isPhone, DashboardController controller) {
     return Obx(() {
-      final offline = controller.isOffline.value;
-      final serverUnreachable = controller.isServerUnreachable.value;
+      final (icon, label) = controller.isOffline.value
+          ? (Icons.wifi_off_rounded, 'no_internet_connection')
+          : controller.isServerUnreachable.value
+              ? (Icons.cloud_off_rounded, 'server_unreachable')
+              : controller.isCalendarUnavailable.value
+                  ? (Icons.event_busy_rounded, 'calendar_unavailable_label')
+                  : (Icons.sync_problem_rounded, 'data_may_be_outdated');
+      const amber = Color(0xFFFBBF24);
       return GestureDetector(
         key: const ValueKey('stale-banner'),
         onTap: () => controller.refreshDisplayData(),
         child: Container(
           margin: EdgeInsets.only(top: isPhone ? 2.0 : 4.0),
-          padding: EdgeInsets.symmetric(horizontal: _sp(context, 14), vertical: _sp(context, 7)),
+          padding: EdgeInsets.symmetric(horizontal: _sp(context, 12), vertical: _sp(context, 6)),
           decoration: BoxDecoration(
-            color: const Color(0xFFFBBF24).withOpacity(0.22),
+            color: amber.withOpacity(0.22),
             borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: const Color(0xFFFBBF24).withOpacity(0.8), width: 1.5),
+            border: Border.all(color: amber.withOpacity(0.8), width: 1.5),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                offline ? Icons.wifi_off_rounded : (serverUnreachable ? Icons.cloud_off_rounded : Icons.sync_problem_rounded),
-                size: _sp(context, 20), color: const Color(0xFFFBBF24),
-              ),
-              SizedBox(width: _sp(context, 8)),
+              Icon(icon, size: _sp(context, 18), color: amber),
+              SizedBox(width: _sp(context, 7)),
               Text(
-                offline ? 'no_internet_connection'.tr : (serverUnreachable ? 'server_unreachable'.tr : 'data_may_be_outdated'.tr),
+                label.tr,
                 style: TextStyle(
-                  color: const Color(0xFFFBBF24),
-                  fontSize: _sp(context, 18),
+                  color: amber,
+                  fontSize: _sp(context, 16),
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              SizedBox(width: _sp(context, 8)),
-              Icon(Icons.refresh_rounded, size: _sp(context, 20), color: const Color(0xFFFBBF24)),
+              SizedBox(width: _sp(context, 7)),
+              Icon(Icons.refresh_rounded, size: _sp(context, 18), color: amber),
             ],
           ),
         ),
