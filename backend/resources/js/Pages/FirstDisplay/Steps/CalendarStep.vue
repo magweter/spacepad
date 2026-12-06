@@ -14,9 +14,9 @@ const page = usePage();
 const providers = computed(() => page.props.app.providers);
 const oauth = computed(() => [
     { key: 'microsoft', enabled: providers.value.microsoft, tile: 'M', title: 'Microsoft 365', label: 'Microsoft 365', action: props.urls.outlookAuth,
-      body: 'Outlook and Exchange room mailboxes. Sign in with your own account.' },
-    { key: 'google', enabled: providers.value.google, tile: 'G', title: 'Google Workspace', label: 'Google Workspace', action: props.urls.googleAuth,
-      body: 'Google Calendar and room resources. Sign in with your own account.' },
+      body: 'Room mailboxes at work, or the calendars of a personal Outlook account.' },
+    { key: 'google', enabled: providers.value.google, tile: 'G', title: 'Google', label: 'Google', action: props.urls.googleAuth,
+      body: 'Google Workspace rooms, or the calendars of a personal Google account.' },
     // CalDAV signs in with a server address and password, in a window rather than elsewhere.
     { key: 'caldav', enabled: providers.value.caldav, tile: 'C', title: 'CalDAV', label: 'CalDAV', action: null,
       body: 'Nextcloud, iCloud, Fastmail or another CalDAV server.' },
@@ -59,12 +59,12 @@ function sendItRequest() {
         <!-- Calendar -->
         <div v-if="oauth.length" class="grid gap-3" :class="oauth.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'">
             <button v-for="provider in oauth" :key="provider.key" type="button" :aria-pressed="picked === provider.key" @click="picked = provider.key"
-                    class="flex items-start gap-3.5 rounded-[14px] border-2 bg-surface p-[18px] text-left text-ink transition-colors hover:border-navy"
+                    class="flex flex-col items-center gap-3 rounded-[14px] border-2 bg-surface px-5 py-6 text-center text-ink transition-colors hover:border-navy"
                     :class="picked === provider.key ? 'border-navy' : 'border-line'">
-                <span class="flex h-11 w-11 flex-none items-center justify-center rounded-[10px] bg-info-bg text-[17px] font-bold text-info">{{ provider.tile }}</span>
-                <span class="flex flex-1 flex-col gap-[3px]">
-                    <span class="text-base font-bold">{{ provider.title }}</span>
-                    <span class="text-[13px] text-muted">{{ provider.body }}</span>
+                <span class="flex h-12 w-12 flex-none items-center justify-center rounded-[10px] bg-info-bg text-lg font-bold text-info">{{ provider.tile }}</span>
+                <span class="flex flex-col gap-1">
+                    <span class="text-base font-bold text-balance">{{ provider.title }}</span>
+                    <span class="text-[13px] text-muted text-balance">{{ provider.body }}</span>
                 </span>
             </button>
         </div>
@@ -76,7 +76,7 @@ function sendItRequest() {
                 <button type="button" :aria-pressed="permission === 'read'" @click="permission = 'read'"
                         class="flex flex-col gap-1 rounded-lg border-2 bg-surface px-4 py-3.5 text-left transition-colors hover:border-navy"
                         :class="permission === 'read' ? 'border-navy bg-surface-raised' : 'border-line'">
-                    <span class="flex items-center justify-between gap-2"><span class="font-bold">Read only</span><span class="rounded-sm bg-line-soft px-2 py-0.5 text-[11px] font-bold text-ink-3">2 minutes</span></span>
+                    <span class="font-bold">Read only</span>
                     <span class="text-[13px] text-muted">Shows what is booked. Works without admin consent.</span>
                 </button>
                 <button type="button" :aria-pressed="permission === 'write'" @click="permission = 'write'"
@@ -132,9 +132,10 @@ function sendItRequest() {
         <form v-else-if="chosen" method="POST" :action="chosen.action" class="flex flex-wrap items-center justify-end gap-2">
             <input type="hidden" name="_token" :value="csrf">
             <input type="hidden" name="onboarding" value="1">
+            <input type="hidden" name="step" value="calendar">
             <input type="hidden" name="permission_type" :value="permission">
             <Button type="submit">Sign in with {{ chosen.label }}</Button>
         </form>
-        <ConnectModal :open="caldavOpen" provider="caldav" locked onboarding :urls="urls" @close="caldavOpen = false" />
+        <ConnectModal :open="caldavOpen" provider="caldav" locked onboarding step="calendar" :urls="urls" @close="caldavOpen = false" />
     </template>
 </template>

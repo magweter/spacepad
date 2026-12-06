@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\API;
 
 use App\Enums\DisplayStatus;
+use App\Exceptions\BookingConflict;
 use App\Exceptions\CalendarUnavailable;
 use App\Http\Requests\API\BookEventRequest;
 use App\Http\Resources\API\DisplayDataResource;
@@ -231,6 +232,13 @@ class DisplayController extends ApiController
             ]);
 
             return $this->success(data: new EventResource($event), code: 201);
+        } catch (BookingConflict) {
+            logger()->info('Room booking refused: the slot is taken', [
+                'device_id' => $device->id,
+                'display_id' => $displayId,
+            ]);
+
+            return $this->error(message: 'Room could not be booked. There may be conflicting events during this time period. Please try a different time or duration.', code: 409);
         } catch (CalendarUnavailable) {
             // Booking blind could double-book the room, so it is refused, and the tablet says why.
             return $this->calendarUnavailable(Display::find($displayId));

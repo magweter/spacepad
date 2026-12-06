@@ -6,6 +6,7 @@ use App\Enums\AccountStatus;
 use App\Enums\OutlookBookingMethod;
 use App\Enums\PermissionType;
 use App\Exceptions\CalendarAccountMismatch;
+use App\Exceptions\MicrosoftPersonalAccount;
 use App\Models\Calendar;
 use App\Models\Display;
 use App\Models\EventSubscription;
@@ -21,6 +22,15 @@ class OutlookService
     const OAUTH_SCOPES_READ = 'openid email profile offline_access User.Read Calendars.Read.Shared Place.Read.All';
 
     const OAUTH_SCOPES_WRITE = 'openid email profile offline_access User.Read Calendars.ReadWrite.Shared Calendars.Read.Shared Place.Read.All';
+
+    /**
+     * Personal Microsoft accounts (Outlook.com, Hotmail) do not get the ".Shared" scopes or
+     * Place.Read.All, so they sign in again with these. Work accounts keep the scopes above, so
+     * tenants that approved Spacepad before are not asked to approve anything new.
+     */
+    const OAUTH_SCOPES_PERSONAL_READ = 'openid email profile offline_access User.Read Calendars.Read';
+
+    const OAUTH_SCOPES_PERSONAL_WRITE = 'openid email profile offline_access User.Read Calendars.ReadWrite';
 
     protected mixed $clientId;
 
@@ -117,11 +127,21 @@ class OutlookService
         return $data['access_token'];
     }
 
-    public function getAuthUrl(PermissionType $permissionType = PermissionType::READ, ?string $state = null): string
+    public static function scopes(PermissionType $permissionType, bool $personal = false): string
+    {
+        return match (true) {
+            $personal && $permissionType === PermissionType::WRITE => self::OAUTH_SCOPES_PERSONAL_WRITE,
+            $personal => self::OAUTH_SCOPES_PERSONAL_READ,
+            $permissionType === PermissionType::WRITE => self::OAUTH_SCOPES_WRITE,
+            default => self::OAUTH_SCOPES_READ,
+        };
+    }
+
+    public function getAuthUrl(PermissionType $permissionType = PermissionType::READ, ?string $state = null, bool $personal = false): string
     {
         $oauthEndpoint = "https://login.microsoftonline.com/{$this->tenantId}/oauth2/v2.0/authorize";
 
-        $scopes = $permissionType === PermissionType::WRITE ? self::OAUTH_SCOPES_WRITE : self::OAUTH_SCOPES_READ;
+        $scopes = self::scopes($permissionType, $personal);
 
         $params = [
             'client_id' => $this->clientId,
@@ -150,7 +170,7 @@ class OutlookService
      *
      * @throws CalendarAccountMismatch
      */
-    public function authenticateOutlookAccount(string $authCode, string|PermissionType $permissionType = PermissionType::READ, ?Workspace $workspace = null, ?OutlookAccount $reconnect = null): OutlookAccount
+    public function authenticateOutlookAccount(string $authCode, string|PermissionType $permissionType = PermissionType::READ, ?Workspace $workspace = null, ?OutlookAccount $reconnect = null, bool $personal = false): OutlookAccount
     {
         $oauthTokenEndpoint = "https://login.microsoftonline.com/{$this->tenantId}/oauth2/v2.0/token";
 
@@ -159,7 +179,7 @@ class OutlookService
             $permissionType = PermissionType::from($permissionType);
         }
 
-        $scopes = $permissionType === PermissionType::WRITE ? self::OAUTH_SCOPES_WRITE : self::OAUTH_SCOPES_READ;
+        $scopes = self::scopes($permissionType, $personal);
 
         // Exchange authorization code for tokens
         $response = Http::asForm()->post($oauthTokenEndpoint, [
@@ -174,6 +194,11 @@ class OutlookService
         $tokenData = $response->json();
         if (Arr::exists($tokenData, 'error')) {
             throw new Exception('Error authenticating with Outlook: '.Arr::get($tokenData, 'error.message'));
+        }
+
+        // Microsoft grants a personal account none of the work calendar scopes, without an error.
+        if (! $personal && ! str_contains((string) Arr::get($tokenData, 'scope', ''), 'Calendars.')) {
+            throw new MicrosoftPersonalAccount;
         }
 
         // Get the current user information
@@ -211,6 +236,7 @@ class OutlookService
             'name' => $user['displayName'],
             'tenant_id' => $tenantId,
             'permission_type' => $permissionType->value,
+            'oauth_scopes' => $personal ? $scopes : null,
             'token' => $tokenData['access_token'],
             'refresh_token' => $tokenData['refresh_token'] ?? null,
             'token_expires_at' => now()->addSeconds($tokenData['expires_in']),
@@ -254,7 +280,8 @@ class OutlookService
     {
         $oauthTokenEndpoint = "https://login.microsoftonline.com/{$this->tenantId}/oauth2/v2.0/token";
 
-        $scopes = $outlookAccount->permission_type === PermissionType::WRITE ? self::OAUTH_SCOPES_WRITE : self::OAUTH_SCOPES_READ;
+        // The scopes it signed in with: asking a refresh for scopes the account never approved fails.
+        $scopes = $outlookAccount->oauth_scopes ?? self::scopes($outlookAccount->permission_type ?? PermissionType::READ);
 
         $response = Http::asForm()->timeout(self::REQUEST_TIMEOUT)->connectTimeout(self::CONNECT_TIMEOUT)->post($oauthTokenEndpoint, [
             'client_id' => $this->clientId,
@@ -698,7 +725,7 @@ class OutlookService
                 // Throw exception for user errors (4xx) so the command can handle it
                 // Return null for server errors (5xx) to avoid marking display as error
                 if ($isUserError) {
-                    throw new Exception("Failed to create Outlook subscription: HTTP {$statusCode} - ".($responseBody['error']['message'] ?? $responseBody['message'] ?? 'Unknown error'));
+                    throw new Exception("Failed to create Outlook subscription: HTTP {$statusCode} - ".($responseBody['error']['message'] ?? $responseBody['message'] ?? 'Unknown error'), $statusCode);
                 }
 
                 return null;

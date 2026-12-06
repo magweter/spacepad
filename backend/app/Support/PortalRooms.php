@@ -78,7 +78,7 @@ final class PortalRooms
                 'name' => $display->calendar->name,
                 'provider' => match (true) {
                     $display->calendar->outlook_account_id !== null => 'Microsoft 365',
-                    $display->calendar->google_account_id !== null => 'Google Workspace',
+                    $display->calendar->google_account_id !== null => 'Google',
                     $display->calendar->caldav_account_id !== null => 'CalDAV',
                     default => null,
                 },

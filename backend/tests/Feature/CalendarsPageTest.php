@@ -54,7 +54,7 @@ test('the page lists the accounts of the workspace with their access and booking
             ->where('accounts.0.bookingMethod.value', 'user_account')
             ->where('accounts.0.choosesBookingMethod', true)
             ->where('accounts.1.id', $google->id)
-            ->where('accounts.1.providerLabel', 'Google Workspace')
+            ->where('accounts.1.providerLabel', 'Google')
             ->where('accounts.1.choosesBookingMethod', false)
             ->where('accounts.2.provider', 'caldav')
             ->where('accounts.2.host', 'dav.acme.test')

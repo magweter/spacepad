@@ -91,7 +91,7 @@ class CalendarsPageController extends Controller
             'provider' => $provider,
             'providerLabel' => match ($provider) {
                 'microsoft' => 'Microsoft 365',
-                'google' => $business ? 'Google Workspace' : 'Google',
+                'google' => 'Google',
                 default => 'CalDAV',
             },
             'name' => $account->name,

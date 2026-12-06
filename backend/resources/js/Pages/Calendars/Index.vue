@@ -6,7 +6,6 @@ import AttentionRow from '../../Components/Attention/AttentionRow.vue';
 import PortalShell from '../../Components/PortalShell.vue';
 import Icon from '../../Components/Icon.vue';
 import Button from '../../DesignSystem/Button.vue';
-import Card from '../../DesignSystem/Card.vue';
 import EmptyState from '../../DesignSystem/EmptyState.vue';
 import SourceCard from './Partials/SourceCard.vue';
 import ConnectModal from './Partials/ConnectModal.vue';
@@ -46,7 +45,7 @@ watch(() => props.adminConsent, (value) => { if (value) modal.value = { type: 'a
 <template>
     <Head title="Calendars" />
 
-    <PortalShell :shell="shell" title="Calendars" subtitle="The calendar accounts your displays read their rooms from. Connect Microsoft 365, Google Workspace or a CalDAV server once; every display in this workspace can use it.">
+    <PortalShell :shell="shell" title="Calendars" subtitle="The calendar accounts your displays read their rooms from. Connect Microsoft 365, Google or a CalDAV server once; every display in this workspace can use it.">
         <div class="flex flex-col gap-6 px-6 pt-6 pb-10 md:px-10">
 
             <AttentionList v-if="notices.length">
@@ -54,14 +53,12 @@ watch(() => props.adminConsent, (value) => { if (value) modal.value = { type: 'a
                               :cta="n.cta" @action="open(n.modal, n.accountId)" />
             </AttentionList>
 
-            <Card v-if="!accounts.length">
-                <EmptyState title="No calendar connected yet">
-                    Connect Microsoft 365, Google Workspace or a CalDAV server. Your displays show the rooms from it.
-                    <template #actions>
-                        <Button @click="connect()">Connect source</Button>
-                    </template>
-                </EmptyState>
-            </Card>
+            <EmptyState v-if="!accounts.length" title="No calendar connected yet">
+                Connect Microsoft 365, Google or a CalDAV server. Your displays show the rooms from it.
+                <template #actions>
+                    <Button @click="connect()"><template #icon><Icon name="plus" :size="16" :stroke="2.5" /></template>Connect source</Button>
+                </template>
+            </EmptyState>
 
             <template v-else>
                 <div class="flex flex-wrap items-center justify-between gap-3">

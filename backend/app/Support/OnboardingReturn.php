@@ -15,14 +15,36 @@ final class OnboardingReturn
 {
     private const KEY = 'onboarding_return';
 
+    /** The setup steps a calendar can be connected from. */
+    private const STEPS = ['calendar', 'room'];
+
     public static function remember(Request $request): void
     {
         if ($request->boolean('onboarding')) {
             // Adding another display (?new=1) returns to that flow, not to the first display's.
-            session([self::KEY => ['new' => $request->boolean('new')]]);
+            // The step it started from is where a failed or cancelled sign-in goes back to.
+            $from = in_array($request->input('step'), self::STEPS, true) ? $request->input('step') : 'calendar';
+            session([self::KEY => ['new' => $request->boolean('new'), 'from' => $from]]);
         } else {
             session()->forget(self::KEY);
         }
+    }
+
+    /** Whether the calendar being connected was started from the setup. */
+    public static function active(): bool
+    {
+        return session()->has(self::KEY);
+    }
+
+    /**
+     * Back to the step the sign-in started from, for a sign-in that failed or was refused, so
+     * someone setting up a display stays in the setup. Otherwise the fallback route.
+     */
+    public static function back(string $fallbackRoute = 'calendars.index'): RedirectResponse
+    {
+        $from = session(self::KEY.'.from', 'calendar');
+
+        return self::redirect(is_string($from) ? $from : 'calendar', $fallbackRoute);
     }
 
     /**

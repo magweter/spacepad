@@ -6,8 +6,11 @@ A privacy-focused room display app that shows real-time room availability, synce
 
 ## Calendar Integrations
 
-- **Microsoft 365 / Exchange Online** — connect via OAuth with admin consent; read-only or read/write
-- **Google Workspace** — connect via OAuth or service account with domain-wide delegation; read-only or read/write
+- **Microsoft 365 / Exchange Online** — connect via OAuth with admin consent; read-only or read/write.
+  Personal Microsoft accounts (Outlook.com, Hotmail) connect too and show their own calendars: they
+  sign in once more with Calendars.Read(Write), as Microsoft gives them none of the work scopes
+- **Google** — Workspace via OAuth or service account with domain-wide delegation; read-only or read/write.
+  A personal Google account connects too and shows its own calendars (no rooms)
 - **CalDAV** — generic CalDAV support for self-hosted and third-party calendar servers
 - Real-time sync with webhook-based push updates
 - The calendar's own free/busy flag decides what blocks the room: events marked "free" (Outlook "Show as: Free", Google "Show as available", CalDAV `TRANSP:TRANSPARENT`) never do

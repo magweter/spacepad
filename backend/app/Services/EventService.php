@@ -6,6 +6,7 @@ use App\Enums\EventSource;
 use App\Enums\EventStatus;
 use App\Enums\OutlookBookingMethod;
 use App\Enums\PermissionType;
+use App\Exceptions\BookingConflict;
 use App\Exceptions\CalendarUnavailable;
 use App\Helpers\DisplaySettings;
 use App\Models\Calendar;
@@ -262,7 +263,7 @@ class EventService
 
         // Check for any conflicting events (both custom and external)
         if ($this->hasConflictingEvents($displayId, $start, $end)) {
-            throw new Exception('Cannot book room: there are conflicting events during this time period');
+            throw new BookingConflict;
         }
 
         $display = Display::query()

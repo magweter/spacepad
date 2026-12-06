@@ -11,13 +11,15 @@ const props = defineProps({
     // From the display setup: come back there afterwards (and to "add a display" with `adding`).
     onboarding: Boolean,
     adding: Boolean,
+    // The setup step it was opened from, where a failed sign-in returns to.
+    step: { type: String, default: 'calendar' },
 });
 
 const form = useForm({ url: '', username: '', password: '' });
 
 function submit() {
     // Always says whether it came from the setup, so an earlier, unfinished setup never redirects it.
-    form.transform((data) => ({ ...data, onboarding: props.onboarding ? 1 : 0, new: props.adding ? 1 : 0 }))
+    form.transform((data) => ({ ...data, onboarding: props.onboarding ? 1 : 0, new: props.adding ? 1 : 0, step: props.step }))
         .post(props.url, { preserveScroll: true, onError: () => form.reset('password') });
 }
 

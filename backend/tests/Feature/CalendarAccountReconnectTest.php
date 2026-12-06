@@ -21,7 +21,7 @@ uses(RefreshDatabase::class);
 function fakeMicrosoftSignIn(string $microsoftId, string $email): void
 {
     Http::fake([
-        'login.microsoftonline.com/*' => Http::response(['access_token' => 'new-token', 'refresh_token' => 'new-refresh', 'expires_in' => 3600]),
+        'login.microsoftonline.com/*' => Http::response(['access_token' => 'new-token', 'refresh_token' => 'new-refresh', 'expires_in' => 3600, 'scope' => 'openid email profile User.Read Calendars.ReadWrite.Shared Calendars.Read.Shared Place.Read.All']),
         'graph.microsoft.com/v1.0/me' => Http::response(['id' => $microsoftId, 'mail' => $email, 'displayName' => 'Room admin']),
         'graph.microsoft.com/v1.0/organization' => Http::response(['value' => [['id' => 'tenant-1']]]),
     ]);

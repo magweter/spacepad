@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\DisplayStatus;
+use App\Exceptions\BookingConflict;
 use App\Exceptions\CalendarUnavailable;
 use App\Models\Display;
 use App\Models\Workspace;
@@ -184,11 +185,15 @@ class PortalScheduleController extends Controller
             PortalEvents::forget($display);
 
             return response()->json(['message' => $done]);
+        } catch (BookingConflict) {
+            return response()->json(['message' => 'This time is already taken. Pick another time or duration.'], 422);
+        } catch (CalendarUnavailable) {
+            // An outage, or a calendar that is gone: not a fault in Spacepad, so not reported.
+            return response()->json(['message' => 'The calendar of this room could not be read. Try again in a minute, or reconnect it under Calendars.'], 422);
         } catch (Throwable $e) {
             report($e);
-            // The service's own refusals (a booked slot, "only tablet bookings") say what is wrong.
-            $message = $e instanceof CalendarUnavailable
-                || str_contains($e->getMessage(), 'not allowed') || str_contains($e->getMessage(), 'Only events')
+            // The service's own refusals ("only tablet bookings") say what is wrong.
+            $message = str_contains($e->getMessage(), 'not allowed') || str_contains($e->getMessage(), 'Only events')
                 ? $e->getMessage() : $failed;
 
             return response()->json(['message' => $message], 422);

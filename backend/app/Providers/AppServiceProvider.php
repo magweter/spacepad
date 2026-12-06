@@ -44,6 +44,16 @@ class AppServiceProvider extends ServiceProvider
     {
         Sanctum::usePersonalAccessTokenModel(PersonalAccessToken::class);
 
+        // Calendar webhooks, per sending IP. Microsoft checks a new subscription by calling
+        // the webhook with a validationToken and fails the subscription ("NotificationURL is
+        // invalid") if that call does not answer in time. Those checks come from the same IPs
+        // as the notifications, so they must never be throttled.
+        RateLimiter::for('webhooks', function (Request $request) {
+            return $request->has('validationToken')
+                ? Limit::none()
+                : Limit::perMinute(300)->by($request->ip());
+        });
+
         RateLimiter::for('public_tokens', function (Request $request) {
             return Limit::perMinute(60)->by($request->ip());
         });

@@ -32,7 +32,7 @@ const title = computed(() => (isRegister.value ? 'Create a workspace' : 'Sign in
 const panel = computed(() => (app.value.selfHosted
     ? {
         headline: 'Room displays, inside your own network.',
-        lead: 'Connect Microsoft 365, Google Workspace or CalDAV, then pair each tablet with a six-digit code.',
+        lead: 'Connect Microsoft 365, Google or CalDAV, then pair each tablet with a six-digit code.',
         line: 'Manage your own Spacepad instance, so data never leaves your network.',
     }
     : {

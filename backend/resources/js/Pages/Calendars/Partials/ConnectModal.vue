@@ -1,5 +1,5 @@
 <script setup>
-// Connect a calendar account: pick Microsoft 365, Google Workspace or a CalDAV server. Microsoft and
+// Connect a calendar account: pick Microsoft 365, Google or a CalDAV server. Microsoft and
 // Google ask what Spacepad may do and then sign in there; that leaves the app, so it is a real form
 // post rather than an Inertia visit. CalDAV asks for the server details right here.
 //
@@ -21,6 +21,8 @@ const props = defineProps({
     reconnect: { type: Object, default: null },
     onboarding: Boolean,
     adding: Boolean,
+    // The setup step it was opened from, where a failed sign-in returns to.
+    step: { type: String, default: 'calendar' },
     // Only `provider`, without the tiles: the provider was already picked on the page.
     locked: Boolean,
     urls: { type: Object, required: true },
@@ -30,8 +32,8 @@ defineEmits(['close']);
 const page = usePage();
 const enabled = computed(() => page.props.app?.providers ?? {});
 const providers = computed(() => [
-    { key: 'microsoft', tile: 'M', title: 'Microsoft 365', body: 'Outlook and Exchange room mailboxes.', action: props.urls.outlookAuth },
-    { key: 'google', tile: 'G', title: 'Google Workspace', body: 'Google Calendar and room resources.', action: props.urls.googleAuth },
+    { key: 'microsoft', tile: 'M', title: 'Microsoft 365', body: 'Room mailboxes at work, or the calendars of a personal Outlook account.', action: props.urls.outlookAuth },
+    { key: 'google', tile: 'G', title: 'Google', body: 'Google Workspace rooms, or the calendars of a personal Google account.', action: props.urls.googleAuth },
     { key: 'caldav', tile: 'C', title: 'CalDAV', body: 'Nextcloud, iCloud, Fastmail or another CalDAV server.', action: null },
 ].filter((p) => enabled.value[p.key] && (!props.reconnect || p.key === props.reconnect.provider) && (!props.locked || p.key === props.provider)));
 
@@ -63,7 +65,7 @@ watch(() => props.open, (open) => {
                 </ChoiceCard>
             </div>
 
-            <CalDavForm v-if="picked === 'caldav'" ref="caldav" :url="urls.caldavStore" form-id="connect-caldav" :onboarding="onboarding" :adding="adding" />
+            <CalDavForm v-if="picked === 'caldav'" ref="caldav" :url="urls.caldavStore" form-id="connect-caldav" :onboarding="onboarding" :adding="adding" :step="step" />
 
             <form v-else id="connect-source" method="POST" :action="chosen?.action" class="flex flex-col gap-4" @submit="sending = true">
                 <input type="hidden" name="_token" :value="csrf()">
@@ -72,6 +74,7 @@ watch(() => props.open, (open) => {
                 <template v-if="onboarding">
                     <input type="hidden" name="onboarding" value="1">
                     <input type="hidden" name="new" :value="adding ? 1 : 0">
+                    <input type="hidden" name="step" :value="step">
                 </template>
                 <p v-if="reconnect" class="text-[13px] text-ink-2">Sign in with <span class="font-semibold">{{ reconnect.email }}</span>. Its displays keep their rooms and pick up again right after.</p>
 

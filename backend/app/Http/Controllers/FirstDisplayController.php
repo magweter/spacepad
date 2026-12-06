@@ -18,6 +18,7 @@ use App\Services\GoogleService;
 use App\Services\OutlookService;
 use App\Services\RoomDetailsService;
 use App\Support\PortalShell;
+use Google\Service\Exception as GoogleServiceException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -93,6 +94,29 @@ class FirstDisplayController extends Controller
     }
 
     /**
+     * Rooms of a Google account. A personal Gmail account, or a Workspace user without
+     * directory access, gets a 403 or 404 from the Directory API: that account simply has
+     * no rooms, and its calendars must still load.
+     */
+    private function fetchGoogleRooms(GoogleAccount $account): array
+    {
+        try {
+            return app(GoogleService::class)->fetchRooms($account);
+        } catch (GoogleServiceException $e) {
+            if (! in_array($e->getCode(), [403, 404], true)) {
+                throw $e;
+            }
+
+            logger()->info('Google account cannot list rooms, showing calendars only', [
+                'account_id' => $account->id,
+                'status' => $e->getCode(),
+            ]);
+
+            return [];
+        }
+    }
+
+    /**
      * Rooms and calendars of a connected account, for picking the room.
      */
     public function resources(Request $request): JsonResponse
@@ -119,10 +143,20 @@ class FirstDisplayController extends Controller
                 app(RoomDetailsService::class)->remember($account, $fetched);
                 $rooms = collect($fetched)
                     ->map(fn ($room) => ['id' => $room['emailAddress'], 'name' => $room['displayName'], 'detail' => $room['emailAddress']])->values()->all();
-                $calendars = collect(app(OutlookService::class)->fetchCalendars($account))
+                $fetchedCalendars = app(OutlookService::class)->fetchCalendars($account);
+                // Null is a refused request: most often a personal account that signed in before it
+                // got the calendar scopes. Signing in again fixes that, so say so rather than "nothing found".
+                if ($fetchedCalendars === null && $rooms === []) {
+                    return response()->json([
+                        'rooms' => [],
+                        'calendars' => [],
+                        'error' => 'We could not load your rooms and calendars. Try again, or reconnect the account.',
+                    ]);
+                }
+                $calendars = collect($fetchedCalendars)
                     ->map(fn ($calendar) => ['id' => $calendar['id'], 'name' => $calendar['name'], 'detail' => null])->values()->all();
             } elseif ($data['provider'] === 'google') {
-                $fetched = app(GoogleService::class)->fetchRooms($account);
+                $fetched = $this->fetchGoogleRooms($account);
                 app(RoomDetailsService::class)->remember($account, $fetched);
                 $rooms = collect($fetched)
                     ->map(fn ($room) => ['id' => $room->getResourceEmail(), 'name' => $room->getResourceName(), 'detail' => $room->getResourceEmail()])->values()->all();
@@ -133,7 +167,6 @@ class FirstDisplayController extends Controller
                     ->map(fn ($calendar) => ['id' => $calendar['id'], 'name' => $calendar['name'], 'detail' => null])->values()->all();
             }
         } catch (Throwable $e) {
-            // A personal account cannot list rooms: that is not an error, its calendars remain.
             report($e);
 
             if ($rooms === [] && $calendars === []) {
@@ -287,7 +320,7 @@ class FirstDisplayController extends Controller
 
         return collect()
             ->merge(OutlookAccount::where('workspace_id', $workspace->id)->latest()->get()->map($map('outlook', 'Microsoft 365')))
-            ->merge(GoogleAccount::where('workspace_id', $workspace->id)->latest()->get()->map($map('google', 'Google Workspace')))
+            ->merge(GoogleAccount::where('workspace_id', $workspace->id)->latest()->get()->map($map('google', 'Google')))
             ->merge(CalDAVAccount::where('workspace_id', $workspace->id)->latest()->get()->map($map('caldav', 'CalDAV')))
             ->values()
             ->all();
