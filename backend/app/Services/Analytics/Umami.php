@@ -32,9 +32,10 @@ final class Umami
 
     /**
      * A browser user agent for events without a browser behind them (a webhook, the queue).
-     * Umami drops requests from user agents it takes for bots.
+     * Umami drops requests whose user agent the isbot library matches, silently and with a
+     * 200, and isbot matches words like "server", "bot", "http" or "client" anywhere in it.
      */
-    private const SERVER_USER_AGENT = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 SpacepadServer';
+    public const SERVER_USER_AGENT = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Spacepad/1.0';
 
     public static function enabled(): bool
     {
