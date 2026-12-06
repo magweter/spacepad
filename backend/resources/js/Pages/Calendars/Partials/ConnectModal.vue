@@ -1,5 +1,5 @@
 <script setup>
-// Connect a calendar account: pick Microsoft 365, Google Workspace or a CalDAV server. Microsoft and
+// Connect a calendar account: pick Microsoft 365, Google or a CalDAV server. Microsoft and
 // Google ask what Spacepad may do and then sign in there; that leaves the app, so it is a real form
 // post rather than an Inertia visit. CalDAV asks for the server details right here.
 //
@@ -30,8 +30,8 @@ defineEmits(['close']);
 const page = usePage();
 const enabled = computed(() => page.props.app?.providers ?? {});
 const providers = computed(() => [
-    { key: 'microsoft', tile: 'M', title: 'Microsoft 365', body: 'Outlook and Exchange room mailboxes.', action: props.urls.outlookAuth },
-    { key: 'google', tile: 'G', title: 'Google Workspace', body: 'Google Calendar and room resources.', action: props.urls.googleAuth },
+    { key: 'microsoft', tile: 'M', title: 'Microsoft 365', body: 'Room mailboxes at work, or the calendars of a personal Outlook account.', action: props.urls.outlookAuth },
+    { key: 'google', tile: 'G', title: 'Google', body: 'Google Workspace rooms, or the calendars of a personal Google account.', action: props.urls.googleAuth },
     { key: 'caldav', tile: 'C', title: 'CalDAV', body: 'Nextcloud, iCloud, Fastmail or another CalDAV server.', action: null },
 ].filter((p) => enabled.value[p.key] && (!props.reconnect || p.key === props.reconnect.provider) && (!props.locked || p.key === props.provider)));
 

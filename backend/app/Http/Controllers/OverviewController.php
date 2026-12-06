@@ -305,7 +305,7 @@ class OverviewController extends Controller
 
         return collect()
             ->merge(OutlookAccount::where('workspace_id', $workspace->id)->get()->map($map('Microsoft 365')))
-            ->merge(GoogleAccount::where('workspace_id', $workspace->id)->get()->map($map('Google Workspace')))
+            ->merge(GoogleAccount::where('workspace_id', $workspace->id)->get()->map($map('Google')))
             ->merge(CalDAVAccount::where('workspace_id', $workspace->id)->get()->map($map('CalDAV')))
             ->values()->all();
     }

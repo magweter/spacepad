@@ -310,7 +310,7 @@ class FirstDisplayController extends Controller
 
         return collect()
             ->merge(OutlookAccount::where('workspace_id', $workspace->id)->latest()->get()->map($map('outlook', 'Microsoft 365')))
-            ->merge(GoogleAccount::where('workspace_id', $workspace->id)->latest()->get()->map($map('google', 'Google Workspace')))
+            ->merge(GoogleAccount::where('workspace_id', $workspace->id)->latest()->get()->map($map('google', 'Google')))
             ->merge(CalDAVAccount::where('workspace_id', $workspace->id)->latest()->get()->map($map('caldav', 'CalDAV')))
             ->values()
             ->all();

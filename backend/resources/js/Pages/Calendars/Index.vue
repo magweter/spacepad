@@ -46,7 +46,7 @@ watch(() => props.adminConsent, (value) => { if (value) modal.value = { type: 'a
 <template>
     <Head title="Calendars" />
 
-    <PortalShell :shell="shell" title="Calendars" subtitle="The calendar accounts your displays read their rooms from. Connect Microsoft 365, Google Workspace or a CalDAV server once; every display in this workspace can use it.">
+    <PortalShell :shell="shell" title="Calendars" subtitle="The calendar accounts your displays read their rooms from. Connect Microsoft 365, Google or a CalDAV server once; every display in this workspace can use it.">
         <div class="flex flex-col gap-6 px-6 pt-6 pb-10 md:px-10">
 
             <AttentionList v-if="notices.length">
@@ -56,7 +56,7 @@ watch(() => props.adminConsent, (value) => { if (value) modal.value = { type: 'a
 
             <Card v-if="!accounts.length">
                 <EmptyState title="No calendar connected yet">
-                    Connect Microsoft 365, Google Workspace or a CalDAV server. Your displays show the rooms from it.
+                    Connect Microsoft 365, Google or a CalDAV server. Your displays show the rooms from it.
                     <template #actions>
                         <Button @click="connect()">Connect source</Button>
                     </template>

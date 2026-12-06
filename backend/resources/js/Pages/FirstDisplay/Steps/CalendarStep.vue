@@ -14,9 +14,9 @@ const page = usePage();
 const providers = computed(() => page.props.app.providers);
 const oauth = computed(() => [
     { key: 'microsoft', enabled: providers.value.microsoft, tile: 'M', title: 'Microsoft 365', label: 'Microsoft 365', action: props.urls.outlookAuth,
-      body: 'Outlook and Exchange room mailboxes. Sign in with your own account.' },
-    { key: 'google', enabled: providers.value.google, tile: 'G', title: 'Google Workspace', label: 'Google Workspace', action: props.urls.googleAuth,
-      body: 'Google Calendar and room resources. Sign in with your own account.' },
+      body: 'Room mailboxes at work, or the calendars of a personal Outlook account.' },
+    { key: 'google', enabled: providers.value.google, tile: 'G', title: 'Google', label: 'Google', action: props.urls.googleAuth,
+      body: 'Google Workspace rooms, or the calendars of a personal Google account.' },
     // CalDAV signs in with a server address and password, in a window rather than elsewhere.
     { key: 'caldav', enabled: providers.value.caldav, tile: 'C', title: 'CalDAV', label: 'CalDAV', action: null,
       body: 'Nextcloud, iCloud, Fastmail or another CalDAV server.' },

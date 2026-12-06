@@ -181,7 +181,7 @@ class DisplaysPageController extends Controller
 
         [$provider, $account] = match (true) {
             $calendar->outlookAccount !== null => ['Microsoft 365', $calendar->outlookAccount],
-            $calendar->googleAccount !== null => ['Google Workspace', $calendar->googleAccount],
+            $calendar->googleAccount !== null => ['Google', $calendar->googleAccount],
             $calendar->caldavAccount !== null => ['CalDAV', $calendar->caldavAccount],
             default => [null, null],
         };

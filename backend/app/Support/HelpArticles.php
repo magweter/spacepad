@@ -67,7 +67,7 @@ class HelpArticles
                 'categoryLabel' => 'Google',
                 'accentColor' => '#ef4444',
                 'question' => 'My Google Workspace room calendars aren\'t syncing',
-                'answer' => 'Make sure you connected a Google Workspace account (not a personal Gmail) and granted write permission during the connection flow. Also check that the room resources are accessible by the connected account. If you\'re using a service account, verify domain-wide delegation is configured in your Google Admin console.',
+                'answer' => 'Room resources only exist in Google Workspace: a personal Gmail account shows its own calendars, not rooms. Make sure you connected a Google Workspace account and granted write permission during the connection flow. Also check that the room resources are accessible by the connected account. If you\'re using a service account, verify domain-wide delegation is configured in your Google Admin console.',
             ],
             [
                 'id' => 7,

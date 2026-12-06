@@ -16,7 +16,7 @@ enum CalendarLocation: string
     {
         return match ($this) {
             self::MICROSOFT => 'Microsoft 365 / Outlook',
-            self::GOOGLE => 'Google Workspace',
+            self::GOOGLE => 'Google',
             self::CALDAV => 'Nextcloud or other CalDAV',
             self::UNSURE => 'Not sure / someone else manages it',
         };
