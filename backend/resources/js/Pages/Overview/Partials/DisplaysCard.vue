@@ -52,7 +52,7 @@ const columns = computed(() => (withProfile.value ? 'grid-cols-[2fr_1.3fr_1.4fr_
 </script>
 
 <template>
-    <section aria-label="Displays" class="sp-card @container gap-0 overflow-hidden">
+    <section aria-label="Displays" class="sp-card gap-0 overflow-hidden">
         <div class="flex flex-wrap items-center gap-3 px-5 pt-4 pb-3">
             <h2 class="font-display text-lg font-bold tracking-tight text-navy">Displays</h2>
             <InfoTip :text="about" label="About displays" class="-ml-1.5" />
@@ -62,40 +62,20 @@ const columns = computed(() => (withProfile.value ? 'grid-cols-[2fr_1.3fr_1.4fr_
                 <Link v-else :href="newUrl" class="sp-btn sp-btn-secondary sp-btn-sm"><Icon name="plus" :size="14" :stroke="2.5" />New display</Link>
             </template>
         </div>
-        <!-- No displays yet: a new workspace lands here first, so show what a display looks like and the three steps to one. -->
-        <div v-if="!rooms.length" class="grid items-center gap-6 border-t border-line-soft p-5 @xl:grid-cols-[auto_1fr] @xl:gap-8 @xl:p-6">
-            <!-- A tablet at the door, drawn with the device colours. Status is colour plus word. -->
-            <div class="flex justify-center rounded-xl bg-navy-50 px-6 py-5" aria-hidden="true">
-                <div class="w-[188px] rounded-[18px] bg-navy-800 p-2 shadow-sm">
-                    <div class="flex flex-col gap-3 overflow-hidden rounded-[12px] border-l-4 border-available bg-navy-700 px-3.5 py-3">
-                        <div class="flex items-center justify-between text-[10px] text-on-navy-muted">
-                            <span>Meeting room 1</span><span>09:41</span>
-                        </div>
-                        <div class="flex flex-col gap-0.5">
-                            <span class="inline-flex items-center gap-1.5 text-[19px] leading-tight font-bold text-available">
-                                <span class="h-2 w-2 rounded-full bg-available"></span>Available
-                            </span>
-                            <span class="text-[11px] text-on-navy-2">Until 11:00, Weekly sync</span>
-                        </div>
-                        <span class="self-start rounded-md bg-available px-2.5 py-1 text-[10px] font-bold text-navy-800">Book now</span>
-                    </div>
-                </div>
+        <!-- No displays yet: a new workspace lands here first, so say what a display is and the three steps to one. -->
+        <div v-if="!rooms.length" class="flex flex-col items-center gap-4 border-t border-line-soft px-5 py-8 text-center">
+            <span class="flex h-12 w-12 items-center justify-center rounded-[10px] bg-navy-50 text-navy" aria-hidden="true"><Icon name="displays" :size="24" /></span>
+            <div class="flex flex-col items-center gap-1.5">
+                <h3 class="font-display text-xl font-bold tracking-tight text-navy">Put your first room on a tablet</h3>
+                <p class="max-w-[460px] text-[13px] text-muted">{{ about }} Any tablet you already own will do.</p>
             </div>
-            <div class="flex flex-col gap-4">
-                <div class="flex flex-col gap-1.5">
-                    <h3 class="font-display text-xl font-bold tracking-tight text-navy">Put your first room on a tablet</h3>
-                    <p class="max-w-[460px] text-[13px] text-muted">{{ about }} Any tablet you already own will do.</p>
-                </div>
-                <ol class="flex flex-wrap gap-2">
-                    <li v-for="(step, i) in steps" :key="step" class="inline-flex items-center gap-2 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-semibold text-ink-2">
-                        <span class="flex h-5 w-5 items-center justify-center rounded-full bg-amber text-[11px] font-bold text-navy">{{ i + 1 }}</span>{{ step }}
-                    </li>
-                </ol>
-                <div>
-                    <button v-if="mustUpgrade" type="button" class="sp-btn sp-btn-primary sp-btn-md whitespace-nowrap" @click="openUpgrade('displays')"><Icon name="plus" :size="16" :stroke="2.5" />Set up your first display</button>
-                    <Link v-else :href="newUrl" class="sp-btn sp-btn-primary sp-btn-md whitespace-nowrap"><Icon name="plus" :size="16" :stroke="2.5" />Set up your first display</Link>
-                </div>
-            </div>
+            <ol class="flex flex-wrap justify-center gap-2">
+                <li v-for="(step, i) in steps" :key="step" class="inline-flex items-center gap-2 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-semibold text-ink-2">
+                    <span class="flex h-5 w-5 items-center justify-center rounded-full bg-amber text-[11px] font-bold text-navy">{{ i + 1 }}</span>{{ step }}
+                </li>
+            </ol>
+            <button v-if="mustUpgrade" type="button" class="sp-btn sp-btn-primary sp-btn-md whitespace-nowrap" @click="openUpgrade('displays')"><Icon name="plus" :size="16" :stroke="2.5" />Set up your first display</button>
+            <Link v-else :href="newUrl" class="sp-btn sp-btn-primary sp-btn-md whitespace-nowrap"><Icon name="plus" :size="16" :stroke="2.5" />Set up your first display</Link>
         </div>
         <div v-else class="overflow-x-auto">
             <div class="min-w-[560px]">
