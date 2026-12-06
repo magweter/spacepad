@@ -15,8 +15,10 @@ COPY database ./database
 
 RUN composer dump-autoload -o --ignore-platform-reqs --no-scripts
 
-# Node.js builder stage
-FROM node:22-alpine AS node_builder
+# Node.js builder stage. The built assets are plain CSS and JS, the same on every platform, so
+# this stage runs once on the builder's own platform instead of once per target. Under QEMU the
+# arm64 pass crashed with "Illegal instruction" in pnpm install, and it was the slowest step.
+FROM --platform=$BUILDPLATFORM node:22-alpine AS node_builder
 
 WORKDIR /app
 
