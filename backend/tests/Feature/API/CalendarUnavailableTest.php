@@ -170,6 +170,29 @@ it('does not ask the provider again within the minute after a failed read', func
     }
 });
 
+it('reads the calendar again at once after the account is reconnected', function () {
+    useGoogle($this);
+    $google = Mockery::mock(GoogleService::class);
+    $google->shouldReceive('fetchEvents')->once()->andThrow(new Exception('invalid_grant'));
+    $google->shouldReceive('fetchEvents')->once()->andReturn([googleMeeting()]);
+    $this->app->instance(GoogleService::class, $google);
+
+    $this->actingAs($this->device)
+        ->getJson("/api/displays/{$this->display->id}/data")
+        ->assertStatus(503);
+
+    // An admin reconnects the account in the portal, which stores a new token. A tap on refresh
+    // a few seconds later must not get the remembered failure of the old token.
+    $this->travel(5)->seconds();
+    GoogleAccount::find($this->calendar->fresh()->google_account_id)
+        ->update(['token' => 'reconnected-token', 'status' => 'connected']);
+
+    $this->actingAs($this->device)
+        ->getJson("/api/displays/{$this->display->id}/data")
+        ->assertOk()
+        ->assertJsonPath('data.events.0.summary', 'Planning');
+});
+
 it('refuses a tablet booking with calendar_unavailable when the calendar cannot be read', function () {
     $displays = Mockery::mock(DisplayService::class);
     $displays->shouldReceive('validateDisplayPermission')->andReturn(new PermissionResult(true));

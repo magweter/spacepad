@@ -110,7 +110,8 @@ day shown, not just today.
   outdated" indicator (named "Sync interrupted" in newer versions), and polling backs off as for any failure. An older app that starts without
   having read the calendar shows an empty day with that indicator
 - A failed read is remembered for 50 seconds, so a tablet, a board and the cache warmer asking in the
-  same minute make one provider call. A tablet booking during an outage is refused with the same
+  same minute make one provider call. Reconnecting the account clears it, so a refresh right after
+  reconnecting reads the calendar again. A tablet booking during an outage is refused with the same
   code; the portal says the calendar could not be read
 - Boards show such a room in grey as "Unknown"; the portal marks it as a calendar that could not be read
 

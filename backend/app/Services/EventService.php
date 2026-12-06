@@ -819,6 +819,23 @@ class EventService
      * @throws Exception
      */
     /**
+     * A short fingerprint of the credentials the calendar is read with. Part of the key that
+     * remembers a failed read, so reconnecting the account in the portal (which stores a new token
+     * or password) is tried at once instead of answering the old failure for up to a minute.
+     */
+    private static function credentialFingerprint(?Calendar $calendar): string
+    {
+        $account = $calendar?->googleAccount ?? $calendar?->outlookAccount ?? $calendar?->caldavAccount;
+        if ($account === null) {
+            return 'none';
+        }
+
+        $secret = $account->getRawOriginal('token') ?? $account->getRawOriginal('password') ?? '';
+
+        return substr(hash('sha256', $account->getKey().'|'.$secret), 0, 16);
+    }
+
+    /**
      * The meetings from the display's calendar provider.
      *
      * @throws CalendarUnavailable when the provider cannot be read
@@ -882,7 +899,7 @@ class EventService
         // A failed read is not cached as an empty day, but it is remembered briefly: a tablet, a
         // board and the cache warmer asking within the same minute make one provider call, not one
         // each (and not one token refresh attempt each).
-        $unavailableKey = $display->getEventsCacheKey().':unavailable';
+        $unavailableKey = $display->getEventsCacheKey().':unavailable:'.self::credentialFingerprint($calendar);
         if (Cache::has($unavailableKey)) {
             throw CalendarUnavailable::recently();
         }
