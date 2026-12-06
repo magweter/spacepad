@@ -32,6 +32,8 @@ class HandleInertiaRequests extends Middleware
                 'success' => fn () => $request->session()->get('success') ?? $request->session()->get('status'),
                 'error' => fn () => $request->session()->get('error'),
                 'info' => fn () => $request->session()->get('info'),
+                // Set when someone comes back from a successful checkout: the portal celebrates once.
+                'celebrate' => fn () => $request->session()->get('celebrate'),
             ],
             // What the upgrade dialog needs, on every page with a workspace: whether this person
             // can buy Pro, or whom they should ask.

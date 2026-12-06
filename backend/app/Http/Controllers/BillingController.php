@@ -256,6 +256,8 @@ class BillingController extends Controller
             ]);
         }
 
-        return redirect()->route('dashboard');
+        // The subscription itself arrives by webhook, usually within seconds. The welcome dialog
+        // waits for it, so the plan label is right by the time it closes.
+        return redirect()->route('dashboard')->with('celebrate', 'pro');
     }
 }
