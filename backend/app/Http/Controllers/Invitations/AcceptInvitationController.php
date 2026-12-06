@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Invitations;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Services\Analytics\Umami;
 use App\Services\WorkspaceInvitationService;
 use App\Services\WorkspaceTransferService;
 use Illuminate\Contracts\View\View;
@@ -131,6 +132,8 @@ class AcceptInvitationController extends Controller
         $this->invitations->accept($invitation, $user);
 
         session()->put('selected_workspace_id', $invitation->workspace_id);
+
+        Umami::event('member_joined', ['role' => $invitation->role], $invitation->workspace, $user);
 
         $message = "You've joined {$invitation->workspace->name}.";
 

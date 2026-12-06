@@ -6,19 +6,28 @@ use RuntimeException;
 use Throwable;
 
 /**
- * The provider says the display's calendar no longer exists, or the connected account can
- * no longer write to it (a 403 or 404). That is the customer's setup, not a fault in
- * Spacepad: the calendar has to be connected again.
+ * The provider would not give us a display's meetings: an expired or revoked token, missing
+ * permissions, an outage. Thrown instead of returning no meetings, because no meetings reads on
+ * the tablet as a free room. Never cached, so the next request tries the calendar again.
+ *
+ * Also thrown when a booking finds the calendar gone or out of reach (isCause): that is the
+ * customer's setup, not a fault in Spacepad, so it is answered without reporting it.
  */
 class CalendarUnavailable extends RuntimeException
 {
-    public static function from(Throwable $previous): self
+    public static function because(Throwable $previous): self
     {
-        return new self('The calendar of this room can no longer be reached. Ask your administrator to reconnect it in the Spacepad portal.', 422, $previous);
+        return new self('The calendar of this display could not be read.', 0, $previous);
+    }
+
+    /** The last read failed moments ago; the provider is not asked again yet. */
+    public static function recently(): self
+    {
+        return new self('The calendar of this display could not be read.');
     }
 
     /**
-     * Whether a provider error means the calendar is gone or out of reach.
+     * Whether a provider error means the calendar is gone or out of reach (403, 404, 410).
      */
     public static function isCause(Throwable $e): bool
     {

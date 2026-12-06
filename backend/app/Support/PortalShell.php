@@ -40,9 +40,19 @@ class PortalShell
             $nav[] = ['key' => 'admin', 'label' => 'Admin', 'icon' => 'shield', 'href' => route('admin.index'), 'divider' => true];
         }
 
+        // The plan as a label: Enterprise is the plan an admin recorded as agreed, on top of Pro. A
+        // non-profit without a subscription of its own gets its own label.
+        $tier = match (true) {
+            ! $hasPro => 'free',
+            $workspace->plan_label === 'enterprise' => 'enterprise',
+            ! config('settings.is_self_hosted') && $workspace->billingStatus() === 'nonprofit' => 'nonprofit',
+            default => 'pro',
+        };
+
         return [
             'workspace' => $workspace->name,
-            'plan' => $hasPro ? 'Pro workspace' : 'Free workspace',
+            'plan' => self::planText($workspace, $tier),
+            'tier' => $tier,
             'user' => $user->name,
             'role' => $role ? WorkspaceRole::fromPivot($role)->label() : null,
             'nav' => array_map(fn ($item) => $item + ['active' => $item['key'] === $active], $nav),
@@ -54,5 +64,29 @@ class PortalShell
             'account' => route('profile.show'),
             'accountActive' => $active === 'account',
         ];
+    }
+
+    /**
+     * The plan in words under the workspace name. The label beside the logo only says Pro or
+     * Enterprise; this line says how the workspace got there.
+     */
+    private static function planText(Workspace $workspace, string $tier): string
+    {
+        if ($tier === 'free') {
+            return 'Free plan';
+        }
+
+        if ($tier === 'enterprise' || config('settings.is_self_hosted')) {
+            return $tier === 'enterprise' ? 'Enterprise plan' : 'Pro plan';
+        }
+
+        return match ($workspace->billingStatus()) {
+            'on_trial' => ($ends = $workspace->liveSubscription()?->trial_ends_at)
+                ? 'Pro trial until '.$ends->format('j M')
+                : 'Pro trial',
+            'granted' => 'Pro until '.$workspace->pro_until->format('j M Y'),
+            'nonprofit' => 'Non-profit plan',
+            default => 'Pro plan',
+        };
     }
 }

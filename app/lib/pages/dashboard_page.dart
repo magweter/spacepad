@@ -166,6 +166,34 @@ class _DashboardPageState extends State<DashboardPage> {
 
   /// The clock and the status title: the chosen font in the classic theme, the display face in
   /// the glass theme.
+  /// The style of the room status line, the largest text on the display. The paused and status
+  /// unknown screens use it too, so their title sits at the same size as "Available" would.
+  TextStyle _statusTitleStyle(BuildContext context, DashboardController controller) {
+    // The glass theme has its own display face, which runs narrower and takes a size of its own.
+    // Its own line height is loose, so a title over two lines read as two separate rows; set
+    // tight, the lines read as one block.
+    if (controller.isGlassTheme) {
+      return _headlineStyle(controller, _sp(context, 56) * controller.titleScale).copyWith(height: 1.05);
+    }
+    // Set a little tighter than the font's own line height, so a title of two or three lines
+    // reads as one block instead of three loose rows.
+    final size = _sp(context, 48) * controller.titleScale;
+    return FontService.instance.getTextStyle(
+      fontFamily: controller.currentFontFamily.value,
+      fontSize: size,
+      fontWeight: FontWeight.w700,
+      color: Colors.white,
+      height: 1.15,
+      letterSpacing: -0.02 * size,
+    );
+  }
+
+  /// The room between the status title and the single line under it, when there are no meeting
+  /// details in between. Both titles are set tight on their lines, so both get a little air.
+  double _subtitleGap(BuildContext context, DashboardController controller, bool isPhone) {
+    return isPhone ? 6.0 : _sp(context, 10);
+  }
+
   TextStyle _headlineStyle(DashboardController controller, double fontSize) {
     if (controller.isGlassTheme) {
       return GlassTokens.displayFace(fontSize: fontSize);
@@ -209,53 +237,61 @@ class _DashboardPageState extends State<DashboardPage> {
               key: const ValueKey('room-subline'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: FontService.instance.getTextStyle(
-                fontFamily: controller.currentFontFamily.value,
-                fontSize: _sp(context, 16) * controller.roomNameScale,
-                fontWeight: FontWeight.w500,
-                // `text-2` (dark), a step lighter than muted grey, with a soft shadow: small text
-                // over a light patch of a background photo (a sky, a white wall) otherwise
-                // disappears. On a plain dark ground the shadow does not show.
-                color: const Color(0xFFCBD5E1),
-              ).copyWith(shadows: const [Shadow(color: Color(0x99000000), blurRadius: 6)]),
+              // Set like the line under the status: flat grey in classic, lighter with a soft
+              // shadow in glass so it reads on a background photo.
+              style: MeetingMetaRow.onScreen(
+                FontService.instance.getTextStyle(
+                  fontFamily: controller.currentFontFamily.value,
+                  fontSize: _sp(context, 16) * controller.roomNameScale,
+                  fontWeight: FontWeight.w500,
+                ),
+                controller,
+              ),
             ),
         ],
       ),
     );
   }
 
+  /// The amber label under the header while the screen may be out of date, with the reason, so
+  /// whoever looks at it knows where to look: the network, the server, or the calendar connection
+  /// in the portal. Tapping it retries at once.
   Widget _buildStaleIndicator(BuildContext context, bool isPhone, DashboardController controller) {
     return Obx(() {
-      final offline = controller.isOffline.value;
-      final serverUnreachable = controller.isServerUnreachable.value;
+      final (icon, label) = controller.isOffline.value
+          ? (Icons.wifi_off_rounded, 'no_internet_connection')
+          : controller.isServerUnreachable.value
+              ? (Icons.cloud_off_rounded, 'server_unreachable')
+              : controller.isCalendarUnavailable.value
+                  ? (Icons.event_busy_rounded, 'calendar_unavailable_label')
+                  : (Icons.sync_problem_rounded, 'data_may_be_outdated');
+      const amber = Color(0xFFFBBF24);
       return GestureDetector(
+        key: const ValueKey('stale-banner'),
         onTap: () => controller.refreshDisplayData(),
         child: Container(
           margin: EdgeInsets.only(top: isPhone ? 2.0 : 4.0),
-          padding: EdgeInsets.symmetric(horizontal: isPhone ? 8 : 10, vertical: isPhone ? 4 : 5),
+          padding: EdgeInsets.symmetric(horizontal: _sp(context, 12), vertical: _sp(context, 6)),
           decoration: BoxDecoration(
-            color: const Color(0xFFFBBF24).withOpacity(0.15),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: const Color(0xFFFBBF24).withOpacity(0.5), width: 1),
+            color: amber.withOpacity(0.22),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: amber.withOpacity(0.8), width: 1.5),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                offline ? Icons.wifi_off_rounded : (serverUnreachable ? Icons.cloud_off_rounded : Icons.sync_problem_rounded),
-                size: isPhone ? 13 : 15, color: const Color(0xFFFBBF24),
-              ),
-              const SizedBox(width: 5),
+              Icon(icon, size: _sp(context, 18), color: amber),
+              SizedBox(width: _sp(context, 7)),
               Text(
-                offline ? 'no_internet_connection'.tr : (serverUnreachable ? 'server_unreachable'.tr : 'data_may_be_outdated'.tr),
+                label.tr,
                 style: TextStyle(
-                  color: const Color(0xFFFBBF24),
-                  fontSize: isPhone ? 12 : 13,
-                  fontWeight: FontWeight.w500,
+                  color: amber,
+                  fontSize: _sp(context, 16),
+                  fontWeight: FontWeight.w600,
                 ),
               ),
-              const SizedBox(width: 5),
-              Icon(Icons.refresh_rounded, size: isPhone ? 13 : 15, color: const Color(0xFFFBBF24)),
+              SizedBox(width: _sp(context, 7)),
+              Icon(Icons.refresh_rounded, size: _sp(context, 18), color: amber),
             ],
           ),
         ),
@@ -263,10 +299,14 @@ class _DashboardPageState extends State<DashboardPage> {
     });
   }
 
-  /// The screen of a paused display: the header, then what is going on and who can change it. No
-  /// meetings and no booking: they would suggest the room is in use.
+  /// The screen of a paused display, or of one whose calendar cannot be read: the header, then what
+  /// is going on and who can change it. No meetings and no booking: they would suggest the room is
+  /// free or in use, which the tablet does not know.
   Widget _buildBlocked(BuildContext context, DashboardController controller, bool isPhone, DisplayBlock block) {
-    final titleSize = _sp(context, 44);
+    final (title, body) = switch (block) {
+      DisplayBlock.paused => ('display_paused_title', 'display_paused_body'),
+      DisplayBlock.calendarUnavailable => ('calendar_unavailable_title', 'calendar_unavailable_body'),
+    };
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -279,28 +319,18 @@ class _DashboardPageState extends State<DashboardPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'display_paused_title'.tr,
-                style: FontService.instance.getTextStyle(
-                  fontFamily: controller.currentFontFamily.value,
-                  fontSize: titleSize,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.white,
-                  height: 1.15,
-                  letterSpacing: -0.02 * titleSize,
-                ),
+                title.tr,
+                key: const ValueKey('display-blocked-title'),
+                style: _statusTitleStyle(context, controller),
               ),
-              SizedBox(height: isPhone ? 8 : _sp(context, 14)),
+              // Under the title as "Until the end of the day" sits under "Available".
+              SizedBox(height: _subtitleGap(context, controller, isPhone)),
               ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: _sp(context, 620)),
+                constraints: BoxConstraints(maxWidth: _sp(context, 900)),
                 child: Text(
-                  'display_paused_body'.tr,
-                  style: FontService.instance.getTextStyle(
-                    fontFamily: controller.currentFontFamily.value,
-                    fontSize: _sp(context, 20),
-                    fontWeight: FontWeight.w400,
-                    color: TWColors.gray_400,
-                    height: 1.4,
-                  ),
+                  body.tr,
+                  key: const ValueKey('display-blocked-body'),
+                  style: MeetingMetaRow.subtitleStyle(context, controller),
                 ),
               ),
             ],
@@ -429,33 +459,16 @@ class _DashboardPageState extends State<DashboardPage> {
         SizedBox(height: space),
         Flexible(
           child: Obx(() {
-            // The glass theme has its own display face, which runs narrower and takes a size of
-            // its own.
-            if (controller.isGlassTheme) {
-              return StatusTitle(
-                text: controller.title,
-                style: _headlineStyle(controller, _sp(context, 56) * controller.titleScale),
-              );
-            }
-            // Set a little tighter than the font's own line height, so a title of two or three
-            // lines reads as one block instead of three loose rows.
-            final size = _sp(context, 44) * controller.titleScale;
             return StatusTitle(
+              key: const ValueKey('status-title'),
               text: controller.title,
-              style: FontService.instance.getTextStyle(
-                fontFamily: controller.currentFontFamily.value,
-                fontSize: size,
-                fontWeight: FontWeight.w700,
-                color: Colors.white,
-                height: 1.15,
-                letterSpacing: -0.02 * size,
-              ),
+              style: _statusTitleStyle(context, controller),
             );
           }),
         ),
         // More room under the title than above it: the details belong to the title, but at a
         // tight line height they otherwise read as a fourth line of it.
-        SizedBox(height: space == 0 ? 0 : (isPhone ? 10.0 : _sp(context, 20))),
+        SizedBox(height: space == 0 ? _subtitleGap(context, controller, isPhone) : (isPhone ? 10.0 : _sp(context, 20))),
         MeetingMetaRow(
           controller: controller,
           isPhone: isPhone,
@@ -518,6 +531,7 @@ class _DashboardPageState extends State<DashboardPage> {
               Material(
                 color: Colors.transparent,
                 child: InkWell(
+                  key: const ValueKey('view-schedule'),
                   hoverColor: Colors.transparent,
                   splashColor: Colors.transparent,
                   highlightColor: Colors.transparent,
@@ -573,8 +587,9 @@ class _DashboardPageState extends State<DashboardPage> {
             );
           }
 
-          // Paused: say so instead of the room status, in grey, the colour of a display that is
-          // not in use. The header stays, so the admin actions remain reachable.
+          // Paused, or the calendar cannot be read: say so instead of the room status, in grey, the
+          // colour of a display that is not in use or whose status is unknown. The header stays, so
+          // the admin actions remain reachable.
           final block = controller.displayBlock.value;
           if (block != null) {
             return _buildFrame(

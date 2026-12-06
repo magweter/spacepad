@@ -22,6 +22,15 @@ class GlassTokens {
   /// panel no longer reads through it.
   static const Color scrim = Color(0xB3020617);
 
+  /// `text-2` (dark): secondary text that sits straight on the screen, such as the line under
+  /// the room name and the line under the status. A step lighter than muted grey and carried by
+  /// [photoShadow], because small grey text over a light patch of a background photo (a sky, a
+  /// white wall) otherwise disappears.
+  static const Color textOnPhoto = Color(0xFFCBD5E1);
+
+  /// A soft dark halo under [textOnPhoto]. On a plain dark ground it does not show.
+  static const List<Shadow> photoShadow = [Shadow(color: Color(0x99000000), blurRadius: 6)];
+
   /// `status-*` (dark): green free, red in use, amber about to change, grey offline.
   static const Color available = Color(0xFF4ADE80);
   static const Color reserved = Color(0xFFF87171);

@@ -18,3 +18,8 @@ const String demoApiUrl = String.fromEnvironment('DEMO_API_URL');
 const String demoToken = String.fromEnvironment('DEMO_TOKEN');
 const String demoDisplayId = String.fromEnvironment('DEMO_DISPLAY_ID');
 const bool demoMode = demoApiUrl != '' && demoToken != '' && demoDisplayId != '';
+
+/// Poll interval in seconds for the end-to-end release tests (`scripts/e2e.sh`), which would
+/// otherwise wait a minute or more for every change to reach the screen. 0, the default, keeps
+/// the normal 55 to 65 second cadence and backoff.
+const int e2ePollSeconds = int.fromEnvironment('E2E_POLL_SECONDS');

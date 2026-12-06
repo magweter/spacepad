@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\DisplayStatus;
 use App\Enums\EventStatus;
+use App\Exceptions\CalendarUnavailable;
 use App\Models\Board;
 use App\Models\Display;
 use App\Models\Event;
@@ -497,4 +498,29 @@ test('board shows an all-day event as all day instead of a time range', function
             ->assertSee('All day')
             ->assertDontSee('data-end="'.$event->end->toIso8601String().'"', false);
     }
+});
+
+test('board shows a room whose calendar cannot be read as unknown, not as an error', function () {
+    Display::factory()->create([
+        'user_id' => $this->user->id,
+        'workspace_id' => $this->workspace->id,
+        'status' => DisplayStatus::ACTIVE,
+    ]);
+
+    $events = \Mockery::mock(EventService::class);
+    $events->shouldReceive('getEventsForDisplay')->andThrow(CalendarUnavailable::because(new \Exception('invalid_grant')));
+    app()->instance(EventService::class, $events);
+
+    $board = Board::factory()->create([
+        'workspace_id' => $this->workspace->id,
+        'user_id' => $this->user->id,
+        'show_all_displays' => true,
+        'view_mode' => 'grid',
+        'language' => 'en',
+    ]);
+
+    $this->actingAs($this->user)->get(route('boards.show', $board))
+        ->assertStatus(200)
+        ->assertSee('Unknown')
+        ->assertDontSee('>Error<', false);
 });

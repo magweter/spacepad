@@ -62,6 +62,17 @@ class OutlookService
      *
      * @throws Exception
      */
+    /**
+     * A delegated Graph access token for the account, refreshed when needed. Used by the
+     * end-to-end fixture (App\E2E\OutlookGateway) for writes the product itself never makes.
+     */
+    public function accessTokenFor(OutlookAccount $outlookAccount): string
+    {
+        $this->ensureAuthenticated($outlookAccount);
+
+        return (string) $outlookAccount->token;
+    }
+
     private function ensureAuthenticated(&$outlookAccount): void
     {
         if (now()->lte($outlookAccount->token_expires_at)) {

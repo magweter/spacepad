@@ -6,6 +6,7 @@ import 'package:get/get.dart';
 import 'package:spacepad/date_format_helper.dart';
 import 'package:tailwind_components/tailwind_components.dart';
 import 'package:spacepad/components/frosted_panel.dart';
+import 'package:spacepad/components/glass_theme.dart';
 
 /// The corners in this modal, from the outside in: the panel, the meeting cards, the labels on
 /// them. Rounded rectangles rather than pills, so the labels are the same shape as the chips on
@@ -29,6 +30,7 @@ class CalendarModal extends StatelessWidget {
     final controller = Get.find<DashboardController>();
     final showOrganizer = controller.showOrganizer;
     final showMeetingLocation = controller.showMeetingLocation;
+    final glass = GlassScope.of(context);
 
     return Dialog(
       backgroundColor: Colors.transparent,
@@ -99,20 +101,30 @@ class CalendarModal extends StatelessWidget {
                                   final event = events[index];
                                   final organizer = _organizerFor(event, showOrganizer);
 
+                                  // In the glass theme a card is a pane of the same glass as
+                                  // the panel around it, with the hairline edge, instead of a
+                                  // solid navy block that sits on the glass like a sticker.
                                   return Container(
+                                    key: const ValueKey('schedule-card'),
                                     margin: const EdgeInsets.only(bottom: 18),
-                                    decoration: BoxDecoration(
-                                      color: TWColors.gray_800,
-                                      borderRadius: BorderRadius.circular(_cardRadius),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: Colors.black
-                                              .withAlpha((0.1 * 255).toInt()),
-                                          blurRadius: 8,
-                                          offset: const Offset(0, 2),
-                                        ),
-                                      ],
-                                    ),
+                                    decoration: glass
+                                        ? BoxDecoration(
+                                            color: GlassTokens.glass,
+                                            borderRadius: BorderRadius.circular(_cardRadius),
+                                            border: Border.all(color: GlassTokens.glassBorder, width: 1),
+                                          )
+                                        : BoxDecoration(
+                                            color: TWColors.gray_800,
+                                            borderRadius: BorderRadius.circular(_cardRadius),
+                                            boxShadow: [
+                                              BoxShadow(
+                                                color: Colors.black
+                                                    .withAlpha((0.1 * 255).toInt()),
+                                                blurRadius: 8,
+                                                offset: const Offset(0, 2),
+                                              ),
+                                            ],
+                                          ),
                                     child: Padding(
                                       padding: const EdgeInsets.symmetric(
                                           horizontal: 18, vertical: 16),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:spacepad/components/frosted_panel.dart';
+import 'package:spacepad/components/glass_theme.dart';
 import 'package:spacepad/date_format_helper.dart';
 import 'package:spacepad/services/font_service.dart';
 import 'package:tailwind_components/tailwind_components.dart';
@@ -38,10 +39,35 @@ class MeetingMetaRow extends StatelessWidget {
 
   /// Same scale as the rest of the dashboard, see DashboardPage._sp, times the text size step
   /// chosen for the meeting details.
-  double _sp(BuildContext context, double size) {
+  double _sp(BuildContext context, double size) => _scaled(context, controller, size);
+
+  static double _scaled(BuildContext context, dynamic controller, double size) {
     final s = MediaQuery.of(context).size.shortestSide;
     final double step = controller.detailsScale;
     return (size * (s / 750).clamp(0.5, 1.3) * step).roundToDouble();
+  }
+
+  /// The line under the room status, such as "Until the end of the day". The paused and status
+  /// unknown screens set their explanation in it too, so every screen reads the same way.
+  ///
+  /// Set like the line under the room name, see [onScreen].
+  static TextStyle subtitleStyle(BuildContext context, dynamic controller) {
+    final style = FontService.instance.getTextStyle(
+      fontFamily: controller.currentFontFamily.value,
+      fontSize: _scaled(context, controller, 30),
+      fontWeight: FontWeight.w400,
+      color: TWColors.gray_400,
+    );
+    return onScreen(style, controller);
+  }
+
+  /// Secondary text straight on the screen. The glass theme sets it lighter with a soft shadow
+  /// so it reads on a background photo; classic keeps it flat grey.
+  static TextStyle onScreen(TextStyle style, dynamic controller) {
+    if (controller.isGlassTheme == true) {
+      return style.copyWith(color: GlassTokens.textOnPhoto, shadows: GlassTokens.photoShadow);
+    }
+    return style.copyWith(color: TWColors.gray_400);
   }
 
   /// The organiser, unless showing it adds nothing.
@@ -70,7 +96,7 @@ class MeetingMetaRow extends StatelessWidget {
   Widget _subtitle(String subtitle, TextStyle style) {
     return Text(
       subtitle,
-      style: style.copyWith(color: TWColors.gray_400),
+      style: onScreen(style, controller),
       softWrap: true,
       maxLines: 2,
       overflow: TextOverflow.ellipsis,

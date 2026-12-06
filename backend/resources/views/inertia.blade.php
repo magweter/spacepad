@@ -20,7 +20,6 @@
 
         {!! RecaptchaV3::initJs() !!}
 
-        @includeWhen(config('services.clarity.tag_code'), 'components.scripts.clarity')
         @include('components.scripts.faro')
         @inertiaHead
     </head>

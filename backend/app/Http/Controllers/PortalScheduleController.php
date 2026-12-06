@@ -187,11 +187,12 @@ class PortalScheduleController extends Controller
             return response()->json(['message' => $done]);
         } catch (BookingConflict) {
             return response()->json(['message' => 'This time is already taken. Pick another time or duration.'], 422);
-        } catch (CalendarUnavailable $e) {
-            return response()->json(['message' => 'The calendar of this room can no longer be reached. Reconnect it under Calendars.'], 422);
+        } catch (CalendarUnavailable) {
+            // An outage, or a calendar that is gone: not a fault in Spacepad, so not reported.
+            return response()->json(['message' => 'The calendar of this room could not be read. Try again in a minute, or reconnect it under Calendars.'], 422);
         } catch (Throwable $e) {
             report($e);
-            // The service's own refusals (a booked slot, "only tablet bookings") say what is wrong.
+            // The service's own refusals ("only tablet bookings") say what is wrong.
             $message = str_contains($e->getMessage(), 'not allowed') || str_contains($e->getMessage(), 'Only events')
                 ? $e->getMessage() : $failed;
 

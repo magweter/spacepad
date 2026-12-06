@@ -106,12 +106,13 @@ test('a tablet booking on a calendar that is gone says so and is not reported', 
     [$device, $display] = bookingDevice();
     $this->mock(EventService::class)
         ->shouldReceive('bookRoom')->once()
-        ->andThrow(CalendarUnavailable::from(new GoogleServiceException('Not Found', 404)));
+        ->andThrow(CalendarUnavailable::because(new GoogleServiceException('Not Found', 404)));
     expectNothingReported();
 
+    // The same answer as a calendar that cannot be read, so the tablet shows "Calendar unavailable".
     $this->actingAs($device)->postJson("/api/displays/{$display->id}/book", ['duration' => 30])
-        ->assertStatus(422)
-        ->assertJsonPath('message', 'The calendar of this room can no longer be reached. Ask your administrator to reconnect it in the Spacepad portal.');
+        ->assertStatus(503)
+        ->assertJsonPath('error_code', 'calendar_unavailable');
 });
 
 test('a google 404 on creating an event becomes a calendar unavailable error', function () {
