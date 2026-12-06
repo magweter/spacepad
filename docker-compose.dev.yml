@@ -34,6 +34,8 @@ services:
     image: spacepad/app:latest
     restart: unless-stopped
     command: php artisan schedule:work
+    # PID 1 must reap orphaned children of schedule:run, or they pile up as zombies
+    init: true
     networks:
       - app
     volumes:
