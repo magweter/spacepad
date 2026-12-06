@@ -5,9 +5,11 @@ import { useForm } from '@inertiajs/vue3';
 import StepHeading from '../../../Components/StepHeading.vue';
 import Button from '../../../DesignSystem/Button.vue';
 import Card from '../../../DesignSystem/Card.vue';
+import Chip from '../../../DesignSystem/Chip.vue';
 import EmptyState from '../../../DesignSystem/EmptyState.vue';
 import Notice from '../../../DesignSystem/Notice.vue';
 import ConnectModal from '../../Calendars/Partials/ConnectModal.vue';
+import Segmented from '../../Configure/Partials/Segmented.vue';
 
 defineOptions({ inheritAttrs: false });
 
@@ -31,23 +33,40 @@ const error = ref(null);
 const rooms = ref([]);
 const calendars = ref([]);
 const search = ref('');
+const filter = ref('all');
 const picked = ref(null);
 
 const form = useForm({ name: '', displayName: '', account: '', provider: '', from_onboarding: 1 });
 
-// Room calendars when the account has them, otherwise the account's own calendars.
-const usingRooms = computed(() => rooms.value.length > 0);
+// Rooms (resource calendars) and the account's own calendars, both usable for a display. A room
+// is what most offices pick; a personal account (Gmail, Outlook.com) only has calendars.
+const all = computed(() => [
+    ...rooms.value.map((r) => ({ ...r, kind: 'room' })),
+    ...calendars.value.map((c) => ({ ...c, kind: 'calendar' })),
+]);
+const hasBoth = computed(() => rooms.value.length > 0 && calendars.value.length > 0);
+const filterOptions = computed(() => [
+    { value: 'all', label: `All (${all.value.length})` },
+    { value: 'room', label: `Rooms (${rooms.value.length})` },
+    { value: 'calendar', label: `Calendars (${calendars.value.length})` },
+]);
 const items = computed(() => {
-    const list = usingRooms.value ? rooms.value : calendars.value;
+    const list = hasBoth.value && filter.value !== 'all' ? all.value.filter((i) => i.kind === filter.value) : all.value;
     const q = search.value.trim().toLowerCase();
     return q ? list.filter((i) => `${i.name} ${i.detail ?? ''}`.toLowerCase().includes(q)) : list;
 });
+const searchPlaceholder = computed(() => {
+    if (hasBoth.value) return filter.value === 'room' ? 'Search rooms' : filter.value === 'calendar' ? 'Search calendars' : 'Search rooms and calendars';
+    return rooms.value.length ? 'Search rooms' : 'Search calendars';
+});
 const intro = computed(() => {
     if (!account.value || loading.value || error.value) return '';
-    const count = (usingRooms.value ? rooms.value : calendars.value).length;
-    return usingRooms.value
-        ? `We found ${count} room ${count === 1 ? 'calendar' : 'calendars'} in ${account.value.providerLabel}.`
-        : `No room calendars in ${account.value.providerLabel}, so these are your own calendars. Pick the one this display shows.`;
+    const r = rooms.value.length;
+    const c = calendars.value.length;
+    const label = account.value.providerLabel;
+    if (r && c) return `We found ${r} ${r === 1 ? 'room' : 'rooms'} and ${c} ${c === 1 ? 'calendar' : 'calendars'} in ${label}. A room is a meeting room set up in ${label}; a calendar is your own or one shared with you.`;
+    if (r) return `We found ${r} ${r === 1 ? 'room' : 'rooms'} in ${label}.`;
+    return `No meeting rooms in ${label}, so these are your own calendars and the ones shared with you. Pick the one this display shows.`;
 });
 
 async function load() {
@@ -55,6 +74,7 @@ async function load() {
     loading.value = true;
     error.value = null;
     picked.value = null;
+    filter.value = 'all';
     const params = new URLSearchParams({ provider: account.value.provider, account: account.value.id });
     try {
         const response = await fetch(`${props.urls.resources}?${params}`, { headers: { Accept: 'application/json' } });
@@ -69,6 +89,8 @@ async function load() {
     }
 }
 
+const isPicked = (item) => picked.value?.id === item.id && picked.value?.kind === item.kind;
+
 function pick(item) {
     picked.value = item;
     form.displayName = item.name;
@@ -82,7 +104,7 @@ function submit() {
         account: account.value.id,
         provider: account.value.provider,
         // Only the key that applies: the store rules expect a string when a key is sent.
-        [usingRooms.value ? 'room' : 'calendar']: `${picked.value.id},${picked.value.name}`,
+        [picked.value.kind]: `${picked.value.id},${picked.value.name}`,
     })).post(props.urls.displaysStore, { preserveScroll: true });
 }
 
@@ -132,11 +154,12 @@ onMounted(() => {
             </Notice>
 
             <div class="flex flex-col overflow-hidden rounded-lg border border-line bg-surface">
-                <div class="border-b border-line-soft p-3">
-                    <input v-model="search" type="search" :placeholder="usingRooms ? 'Search rooms' : 'Search calendars'"
+                <div class="flex flex-col gap-2.5 border-b border-line-soft p-3">
+                    <Segmented v-if="hasBoth && !loading && !error" v-model="filter" label="Show" :options="filterOptions" class="self-start" />
+                    <input v-model="search" type="search" :placeholder="searchPlaceholder"
                            class="w-full rounded-md border border-offline-border px-3 py-2 text-sm focus:border-navy focus:outline-none">
                 </div>
-                <p v-if="loading" class="p-4 text-[13px] text-muted">Loading rooms…</p>
+                <p v-if="loading" class="p-4 text-[13px] text-muted">Loading rooms and calendars…</p>
                 <div v-else-if="error" class="flex flex-col gap-2.5 p-4 text-[13px]">
                     <p class="text-reserved-text">{{ error }}</p>
                     <p class="text-muted">
@@ -151,16 +174,17 @@ onMounted(() => {
                 </div>
                 <p v-else-if="!items.length" class="p-4 text-[13px] text-muted">Nothing found in this account.</p>
                 <ul v-else class="max-h-80 divide-y divide-line-soft overflow-y-auto" role="listbox">
-                    <li v-for="item in items" :key="item.id">
-                        <button type="button" role="option" :aria-selected="picked?.id === item.id" @click="pick(item)"
-                                class="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-surface-raised" :class="picked?.id === item.id ? 'bg-navy-50' : ''">
-                            <span class="flex h-[18px] w-[18px] flex-none items-center justify-center rounded-full border-2" :class="picked?.id === item.id ? 'border-navy' : 'border-offline-border'">
-                                <span v-if="picked?.id === item.id" class="h-2 w-2 rounded-full bg-navy"></span>
+                    <li v-for="item in items" :key="`${item.kind}:${item.id}`">
+                        <button type="button" role="option" :aria-selected="isPicked(item)" @click="pick(item)"
+                                class="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-surface-raised" :class="isPicked(item) ? 'bg-navy-50' : ''">
+                            <span class="flex h-[18px] w-[18px] flex-none items-center justify-center rounded-full border-2" :class="isPicked(item) ? 'border-navy' : 'border-offline-border'">
+                                <span v-if="isPicked(item)" class="h-2 w-2 rounded-full bg-navy"></span>
                             </span>
-                            <span class="flex min-w-0 flex-col">
+                            <span class="flex min-w-0 flex-1 flex-col">
                                 <span class="truncate font-semibold">{{ item.name }}</span>
                                 <span v-if="item.detail" class="truncate text-xs text-muted">{{ item.detail }}</span>
                             </span>
+                            <Chip :tone="item.kind === 'room' ? 'info' : 'neutral'" class="flex-none">{{ item.kind === 'room' ? 'Room' : 'Calendar' }}</Chip>
                         </button>
                     </li>
                 </ul>

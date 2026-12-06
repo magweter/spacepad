@@ -59,12 +59,12 @@ function sendItRequest() {
         <!-- Calendar -->
         <div v-if="oauth.length" class="grid gap-3" :class="oauth.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'">
             <button v-for="provider in oauth" :key="provider.key" type="button" :aria-pressed="picked === provider.key" @click="picked = provider.key"
-                    class="flex items-start gap-3.5 rounded-[14px] border-2 bg-surface p-[18px] text-left text-ink transition-colors hover:border-navy"
+                    class="flex flex-col items-center gap-3 rounded-[14px] border-2 bg-surface px-5 py-6 text-center text-ink transition-colors hover:border-navy"
                     :class="picked === provider.key ? 'border-navy' : 'border-line'">
-                <span class="flex h-11 w-11 flex-none items-center justify-center rounded-[10px] bg-info-bg text-[17px] font-bold text-info">{{ provider.tile }}</span>
-                <span class="flex flex-1 flex-col gap-[3px]">
-                    <span class="text-base font-bold">{{ provider.title }}</span>
-                    <span class="text-[13px] text-muted">{{ provider.body }}</span>
+                <span class="flex h-12 w-12 flex-none items-center justify-center rounded-[10px] bg-info-bg text-lg font-bold text-info">{{ provider.tile }}</span>
+                <span class="flex flex-col gap-1">
+                    <span class="text-base font-bold text-balance">{{ provider.title }}</span>
+                    <span class="text-[13px] text-muted text-balance">{{ provider.body }}</span>
                 </span>
             </button>
         </div>
