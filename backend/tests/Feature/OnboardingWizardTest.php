@@ -207,7 +207,7 @@ test('connecting a calendar from the setup returns to the room step', function (
 
     $this->actingAs($user)->post(route('outlook-accounts.auth'), ['permission_type' => 'read', 'onboarding' => 1]);
 
-    expect(session('onboarding_return'))->toBe(['new' => false])
+    expect(session('onboarding_return'))->toBe(['new' => false, 'from' => 'calendar'])
         ->and(OnboardingReturn::redirect('room')->getTargetUrl())->toBe(route('setup.first-display', ['step' => 'room']))
         ->and(OnboardingReturn::redirect('room')->getTargetUrl())->toBe(route('dashboard'));
 });

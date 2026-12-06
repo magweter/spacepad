@@ -160,14 +160,14 @@ class GoogleAccountsController extends Controller
     public function callback(): RedirectResponse
     {
         if (request()->has('error')) {
-            return OnboardingReturn::redirect('calendar', 'calendars.index')->with('error', 'Failed to connect to Google. Please try again.');
+            return OnboardingReturn::back()->with('error', 'Failed to connect to Google. Please try again.');
         }
 
         if (! $this->stateMatchesSession('google_oauth_state')) {
             session()->forget(['google_permission_type', 'google_reconnect']);
             session()->forget('google_booking_method');
 
-            return redirect()->route('calendars.index')->with('error', 'The Google sign-in could not be verified. Please try connecting again.');
+            return OnboardingReturn::back()->with('error', 'The Google sign-in could not be verified. Please try connecting again.');
         }
 
         $authCode = request('code');
@@ -193,7 +193,7 @@ class GoogleAccountsController extends Controller
                 $reconnect,
             );
         } catch (CalendarAccountMismatch $e) {
-            return redirect()->route('calendars.index')->with('error', $e->getMessage());
+            return OnboardingReturn::back()->with('error', $e->getMessage());
         }
 
         FunnelTracking::calendarConnected($workspace, $googleAccount->wasRecentlyCreated);
@@ -208,6 +208,16 @@ class GoogleAccountsController extends Controller
                 $googleAccount->update([
                     'booking_method' => GoogleBookingMethod::USER_ACCOUNT,
                 ]);
+
+                return OnboardingReturn::redirect('room', 'calendars.index', ['account' => $googleAccount->id])
+                    ->with('success', 'Google account "'.$googleAccount->email.'" has been connected successfully.');
+            }
+
+            // From the display setup: book through the signed-in account for now and carry on
+            // with the setup. A service account can be picked later on the Calendars page.
+            if (OnboardingReturn::active()) {
+                $googleAccount->booking_method ??= GoogleBookingMethod::USER_ACCOUNT;
+                $googleAccount->save();
 
                 return OnboardingReturn::redirect('room', 'calendars.index', ['account' => $googleAccount->id])
                     ->with('success', 'Google account "'.$googleAccount->email.'" has been connected successfully.');

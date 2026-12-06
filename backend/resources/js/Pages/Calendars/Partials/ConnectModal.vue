@@ -21,6 +21,8 @@ const props = defineProps({
     reconnect: { type: Object, default: null },
     onboarding: Boolean,
     adding: Boolean,
+    // The setup step it was opened from, where a failed sign-in returns to.
+    step: { type: String, default: 'calendar' },
     // Only `provider`, without the tiles: the provider was already picked on the page.
     locked: Boolean,
     urls: { type: Object, required: true },
@@ -63,7 +65,7 @@ watch(() => props.open, (open) => {
                 </ChoiceCard>
             </div>
 
-            <CalDavForm v-if="picked === 'caldav'" ref="caldav" :url="urls.caldavStore" form-id="connect-caldav" :onboarding="onboarding" :adding="adding" />
+            <CalDavForm v-if="picked === 'caldav'" ref="caldav" :url="urls.caldavStore" form-id="connect-caldav" :onboarding="onboarding" :adding="adding" :step="step" />
 
             <form v-else id="connect-source" method="POST" :action="chosen?.action" class="flex flex-col gap-4" @submit="sending = true">
                 <input type="hidden" name="_token" :value="csrf()">
@@ -72,6 +74,7 @@ watch(() => props.open, (open) => {
                 <template v-if="onboarding">
                     <input type="hidden" name="onboarding" value="1">
                     <input type="hidden" name="new" :value="adding ? 1 : 0">
+                    <input type="hidden" name="step" :value="step">
                 </template>
                 <p v-if="reconnect" class="text-[13px] text-ink-2">Sign in with <span class="font-semibold">{{ reconnect.email }}</span>. Its displays keep their rooms and pick up again right after.</p>
 

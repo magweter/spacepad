@@ -207,6 +207,6 @@ onMounted(() => {
         </div>
 
         <ConnectModal :open="!!connect" :provider="connect?.provider" :permission="connect?.permission" :reconnect="connect?.reconnect"
-                      onboarding :adding="!first" :urls="urls" @close="connect = null" />
+                      onboarding step="room" :adding="!first" :urls="urls" @close="connect = null" />
     </template>
 </template>

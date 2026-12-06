@@ -132,9 +132,10 @@ function sendItRequest() {
         <form v-else-if="chosen" method="POST" :action="chosen.action" class="flex flex-wrap items-center justify-end gap-2">
             <input type="hidden" name="_token" :value="csrf">
             <input type="hidden" name="onboarding" value="1">
+            <input type="hidden" name="step" value="calendar">
             <input type="hidden" name="permission_type" :value="permission">
             <Button type="submit">Sign in with {{ chosen.label }}</Button>
         </form>
-        <ConnectModal :open="caldavOpen" provider="caldav" locked onboarding :urls="urls" @close="caldavOpen = false" />
+        <ConnectModal :open="caldavOpen" provider="caldav" locked onboarding step="calendar" :urls="urls" @close="caldavOpen = false" />
     </template>
 </template>

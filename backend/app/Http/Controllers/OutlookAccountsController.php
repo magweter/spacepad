@@ -116,19 +116,19 @@ class OutlookAccountsController extends Controller
                 || ($error === 'access_denied' && str_contains(strtolower($errorDescription), 'admin'));
 
             if ($needsAdminConsent) {
-                return OnboardingReturn::redirect('calendar', 'calendars.index')->with([
+                return OnboardingReturn::back()->with([
                     'needs_admin_consent' => true,
                     'admin_consent_url' => $this->outlookService->getAdminConsentUrl(),
                 ]);
             }
 
-            return OnboardingReturn::redirect('calendar', 'calendars.index')->with('error', 'Failed to connect to Microsoft account. Please try again.');
+            return OnboardingReturn::back()->with('error', 'Failed to connect to Microsoft account. Please try again.');
         }
 
         if (! $this->stateMatchesSession('outlook_oauth_state')) {
             session()->forget(['outlook_permission_type', 'outlook_reconnect']);
 
-            return redirect()->route('calendars.index')->with('error', 'The Microsoft sign-in could not be verified. Please try connecting again.');
+            return OnboardingReturn::back()->with('error', 'The Microsoft sign-in could not be verified. Please try connecting again.');
         }
 
         $authCode = request('code');
@@ -168,7 +168,7 @@ class OutlookAccountsController extends Controller
 
             return redirect($this->outlookService->getAuthUrl($permissionType, $state, personal: true));
         } catch (CalendarAccountMismatch $e) {
-            return redirect()->route('calendars.index')->with('error', $e->getMessage());
+            return OnboardingReturn::back()->with('error', $e->getMessage());
         }
 
         FunnelTracking::calendarConnected($workspace, $outlookAccount->wasRecentlyCreated);
