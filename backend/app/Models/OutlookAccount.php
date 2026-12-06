@@ -23,6 +23,7 @@ class OutlookAccount extends Model
         'tenant_id',
         'status',
         'permission_type',
+        'oauth_scopes',
         'user_id',
         'workspace_id',
         'outlook_id',

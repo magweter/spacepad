@@ -143,7 +143,17 @@ class FirstDisplayController extends Controller
                 app(RoomDetailsService::class)->remember($account, $fetched);
                 $rooms = collect($fetched)
                     ->map(fn ($room) => ['id' => $room['emailAddress'], 'name' => $room['displayName'], 'detail' => $room['emailAddress']])->values()->all();
-                $calendars = collect(app(OutlookService::class)->fetchCalendars($account))
+                $fetchedCalendars = app(OutlookService::class)->fetchCalendars($account);
+                // Null is a refused request: most often a personal account that signed in before it
+                // got the calendar scopes. Signing in again fixes that, so say so rather than "nothing found".
+                if ($fetchedCalendars === null && $rooms === []) {
+                    return response()->json([
+                        'rooms' => [],
+                        'calendars' => [],
+                        'error' => 'We could not load your rooms and calendars. Try again, or reconnect the account.',
+                    ]);
+                }
+                $calendars = collect($fetchedCalendars)
                     ->map(fn ($calendar) => ['id' => $calendar['id'], 'name' => $calendar['name'], 'detail' => null])->values()->all();
             } elseif ($data['provider'] === 'google') {
                 $fetched = $this->fetchGoogleRooms($account);

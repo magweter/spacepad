@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\OutlookBookingMethod;
 use App\Enums\PermissionType;
 use App\Exceptions\CalendarAccountMismatch;
+use App\Exceptions\MicrosoftPersonalAccount;
 use App\Http\Controllers\Concerns\VerifiesOAuthState;
 use App\Models\OutlookAccount;
 use App\Services\FunnelTracking;
@@ -38,7 +39,7 @@ class OutlookAccountsController extends Controller
 
         // Signing in again for one account: remember which, so the callback updates that account
         // (in its own workspace) instead of connecting a new one.
-        session()->forget('outlook_reconnect');
+        session()->forget(['outlook_reconnect', 'outlook_personal']);
         if ($request->filled('reconnect')) {
             $account = OutlookAccount::findOrFail($request->input('reconnect'));
             $this->authorize('update', $account);
@@ -132,11 +133,13 @@ class OutlookAccountsController extends Controller
 
         $authCode = request('code');
         $permissionType = PermissionType::from(session('outlook_permission_type', PermissionType::READ->value));
+        $personal = (bool) session()->pull('outlook_personal', false);
 
         // Clear the session value after retrieving it
         session()->forget('outlook_permission_type');
 
-        $reconnect = ($id = session()->pull('outlook_reconnect')) ? OutlookAccount::find($id) : null;
+        $reconnectId = session()->pull('outlook_reconnect');
+        $reconnect = $reconnectId ? OutlookAccount::find($reconnectId) : null;
         if ($reconnect && auth()->user()->cannot('update', $reconnect)) {
             $reconnect = null;
         }
@@ -148,7 +151,22 @@ class OutlookAccountsController extends Controller
                 $permissionType,
                 $workspace,
                 $reconnect,
+                $personal,
             );
+        } catch (MicrosoftPersonalAccount) {
+            // A personal account: sign in once more with the calendar scopes it can have. The
+            // user is still signed in at Microsoft, so this is one more consent screen at most.
+            $state = Str::random(40);
+            session([
+                'outlook_oauth_state' => $state,
+                'outlook_permission_type' => $permissionType->value,
+                'outlook_personal' => true,
+            ]);
+            if ($reconnectId) {
+                session(['outlook_reconnect' => $reconnectId]);
+            }
+
+            return redirect($this->outlookService->getAuthUrl($permissionType, $state, personal: true));
         } catch (CalendarAccountMismatch $e) {
             return redirect()->route('calendars.index')->with('error', $e->getMessage());
         }
