@@ -22,7 +22,8 @@ function load(config) {
         script.dataset.performance = 'true';
         script.dataset.errors = 'true';
         if (config.environment) script.dataset.environment = config.environment;
-        if (config.identity?.id) script.dataset.distinctId = config.identity.id;
+        // No data-distinct-id: the tracker would identify on load, and trackPage identifies
+        // again with the plan, which Umami counts twice.
         script.addEventListener('load', () => resolve(window.umami || null), { once: true });
         script.addEventListener('error', () => resolve(null), { once: true });
         document.head.appendChild(script);

@@ -137,20 +137,28 @@ final class Umami
     }
 
     /**
+     * Query parameters that name a screen rather than a record: the step of a multi-step
+     * page (onboarding, a new display), so each step is its own page in Umami.
+     */
+    private const SCREEN_QUERY_KEYS = ['step'];
+
+    /**
      * The path of the current page with route parameters as placeholders, so pages group
      * per screen instead of per record and tokens never leave the server. Campaign
-     * parameters stay, for attribution.
+     * parameters stay, for attribution, and so does the step of a multi-step page.
      */
     public static function path(): string
     {
         $route = request()->route();
         $path = $route ? '/'.ltrim(preg_replace('/\{(\w+)\??\}/', ':$1', $route->uri()), '/') : '/'.ltrim(request()->path(), '/');
 
-        $campaign = collect(request()->query())
-            ->filter(fn ($value, $key) => is_string($key) && Str::startsWith($key, 'utm_') && is_string($value))
+        $kept = collect(request()->query())
+            ->filter(fn ($value, $key) => is_string($key) && is_string($value)
+                && (Str::startsWith($key, 'utm_') || in_array($key, self::SCREEN_QUERY_KEYS, true)))
+            ->map(fn (string $value) => Str::limit($value, 40, ''))
             ->all();
 
-        return $campaign === [] ? $path : $path.'?'.http_build_query($campaign);
+        return $kept === [] ? $path : $path.'?'.http_build_query($kept);
     }
 
     /**

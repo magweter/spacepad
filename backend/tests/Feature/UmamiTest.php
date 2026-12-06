@@ -201,11 +201,11 @@ test('a payment carries its revenue', function () {
         ->toHaveKey('billing_reason', 'initial');
 });
 
-test('the path keeps campaign parameters and nothing else', function () {
+test('the path keeps campaign parameters and the step of a page, nothing else', function () {
     Route::middleware('web')->get('/umami-test/{token}', fn () => Umami::path());
 
-    $this->get('/umami-test/secret-token?utm_source=newsletter&email=someone@example.com')
-        ->assertSee('/umami-test/:token?utm_source=newsletter', false)
+    $this->get('/umami-test/secret-token?utm_source=newsletter&step=rooms&email=someone@example.com')
+        ->assertSee('/umami-test/:token?utm_source=newsletter&step=rooms', false)
         ->assertDontSee('secret-token')
         ->assertDontSee('someone');
 });
