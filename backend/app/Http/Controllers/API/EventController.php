@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers\API;
 
+use App\Exceptions\CalendarUnavailable;
 use App\Http\Resources\API\EventResource;
 use App\Models\Device;
+use App\Models\Display;
 use App\Services\DisplayService;
 use App\Services\EventService;
 use App\Support\LocalDay;
@@ -39,6 +41,8 @@ class EventController extends ApiController
             );
 
             return $this->success(data: EventResource::collection($events));
+        } catch (CalendarUnavailable) {
+            return $this->calendarUnavailable(Display::find($device->display_id));
         } catch (Exception $e) {
             return $this->error(message: $e->getMessage(), code: 500);
         }

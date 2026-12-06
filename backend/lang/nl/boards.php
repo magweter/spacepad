@@ -5,7 +5,7 @@ return [
     'busy' => 'In gebruik',
     'transitioning' => 'Overgang',
     'check_in' => 'Inchecken',
-    'error' => 'Fout',
+    'unknown' => 'Onbekend',
     'available' => 'Beschikbaar',
     'available_until' => 'Beschikbaar tot :time',
     'available_until_end_of_day' => 'Beschikbaar tot einde dag',

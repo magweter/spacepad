@@ -3,6 +3,8 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:get/get.dart';
+import 'package:spacepad/poll_delay.dart';
+import 'package:spacepad/models/calendar_outage.dart';
 import 'package:spacepad/models/display_block.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:spacepad/components/toast.dart';
@@ -39,16 +41,7 @@ class DashboardController extends GetxController {
   Timer? _clock;
   Timer? _dataTimer;
 
-  // Poll cadence. Each tick picks a fresh random offset inside this window instead of
-  // running on a fixed 60s period, because a fleet that all lost the server at the same
-  // moment (a reboot, a network blip) otherwise comes back in lockstep and keeps arriving
-  // in the same second of every minute from then on.
-  static const int _pollMinSeconds = 55;
-  static const int _pollJitterSeconds = 10;
-
-  // Backoff after a failed fetch. Without it an unreachable server keeps getting hit once
-  // a minute by every tablet in the building for as long as it stays down.
-  static const int _pollBackoffCapSeconds = 600;
+  // Poll cadence and backoff: see nextPollDelay in poll_delay.dart.
   int _consecutiveFailures = 0;
 
   // Set when polling is torn down for good (room switch, dispose), so a fetch that is
@@ -64,6 +57,11 @@ class DashboardController extends GetxController {
 
   // Stale data indicator
   final RxBool isDataStale = RxBool(false);
+
+  /// The server answers, but cannot read the room's calendar, and the grace period still keeps the
+  /// last known meetings on screen. Lets the stale label say so, so an admin looks at the calendar
+  /// connection in the portal rather than at the network.
+  final RxBool isCalendarUnavailable = RxBool(false);
   final RxBool isOffline = RxBool(false);
   final RxBool isServerUnreachable = RxBool(false);
 
@@ -74,6 +72,9 @@ class DashboardController extends GetxController {
   /// The room name the server sent with a block, for a tablet that started blocked and so never
   /// received its display.
   String? _blockedRoomName;
+
+  /// Tracks a calendar the server cannot read, and when that turns into "status unknown".
+  final CalendarOutage calendarOutage = CalendarOutage();
   // ignore: unused_field
   DateTime? _lastSuccessfulFetchAt;
 
@@ -121,24 +122,7 @@ class DashboardController extends GetxController {
     });
   }
 
-  Duration _nextPollDelay() {
-    if (_consecutiveFailures == 0) {
-      return Duration(
-        seconds: _pollMinSeconds + _random.nextInt(_pollJitterSeconds + 1),
-      );
-    }
-
-    // Double per failure (60s, 120s, 240s, ...) up to the cap. The delay is then drawn
-    // from the whole [half, full] range instead of used as-is, so tablets that failed on
-    // the same tick do not converge on an identical retry moment — and certainly not once
-    // they all pile up against the cap.
-    final int ceiling = min(
-      60 * (1 << min(_consecutiveFailures - 1, 5)),
-      _pollBackoffCapSeconds,
-    );
-
-    return Duration(seconds: ceiling ~/ 2 + _random.nextInt(ceiling ~/ 2 + 1));
-  }
+  Duration _nextPollDelay() => nextPollDelay(failures: _consecutiveFailures, random: _random);
 
   void startAdvertisementTimers() {
     // Do not cancel _advertisementDismissTimer here — it may be actively
@@ -444,33 +428,69 @@ class DashboardController extends GetxController {
           .toList();
 
       isDataStale.value = false;
+      isCalendarUnavailable.value = false;
       isOffline.value = false;
       isServerUnreachable.value = false;
       displayBlock.value = null;
+      calendarOutage.succeeded();
       _lastSuccessfulFetchAt = DateTime.now();
       _consecutiveFailures = 0;
       return true;
     } catch (e) {
+      if (DisplayBlock.isCalendarUnavailable(e)) {
+        onCalendarUnavailable(e as ApiException, DateTime.now());
+        return false;
+      }
+
       final block = DisplayBlock.fromError(e);
       if (block != null) {
-        // Not a failure: the server answered. Drop the old meetings, so nothing suggests the room
-        // is in use or free, and keep polling at the normal pace, so the display comes back within
-        // a minute or two of being resumed or upgraded.
-        if (e is ApiException) _blockedRoomName = e.displayName;
-        displayBlock.value = block;
-        events.clear();
-        isDataStale.value = false;
-        isOffline.value = false;
-        isServerUnreachable.value = false;
-        _consecutiveFailures = 0;
+        onDisplayBlocked(block, e is ApiException ? e.displayName : null);
         return false;
       }
 
       isDataStale.value = true;
+      isCalendarUnavailable.value = false;
       isOffline.value = _isNoInternetError(e);
       isServerUnreachable.value = !_isNoInternetError(e) && _isConnectivityError(e);
       _consecutiveFailures++;
       return false;
+    }
+  }
+
+  /// The server answered that the display is paused. Not a failure: drop the old meetings, so
+  /// nothing suggests the room is in use or free, and keep polling at the normal pace, so the
+  /// display comes back within a minute or two of being resumed or upgraded.
+  void onDisplayBlocked(DisplayBlock block, String? roomName) {
+    _blockedRoomName = roomName;
+    displayBlock.value = block;
+    events.clear();
+    // The meetings are gone, so a calendar failure after the resume has nothing to fall back on.
+    calendarOutage.forget();
+    isDataStale.value = false;
+    isCalendarUnavailable.value = false;
+    isOffline.value = false;
+    isServerUnreachable.value = false;
+    _consecutiveFailures = 0;
+  }
+
+  /// The server answered, but could not read the room's calendar. Within the grace period the last
+  /// known meetings stay, marked as possibly outdated; after it, or with nothing read before, the
+  /// screen says the status is unknown, so an empty day never reads as a free room. Polling stays
+  /// at the normal pace, so the screen recovers within a minute or two of the calendar coming back.
+  void onCalendarUnavailable(ApiException error, DateTime now) {
+    _blockedRoomName = error.displayName ?? _blockedRoomName;
+    _consecutiveFailures = 0;
+    isOffline.value = false;
+    isServerUnreachable.value = false;
+
+    if (calendarOutage.failed(now)) {
+      displayBlock.value = DisplayBlock.calendarUnavailable;
+      events.clear();
+      isDataStale.value = false;
+      isCalendarUnavailable.value = false;
+    } else {
+      isDataStale.value = true;
+      isCalendarUnavailable.value = true;
     }
   }
 

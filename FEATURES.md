@@ -96,6 +96,25 @@ day shown, not just today.
 - The tablet keeps checking at the normal pace and shows the room again within a minute or two of
   being resumed or upgraded
 
+### Calendar Unavailable (Status Unknown)
+- When the server cannot read a display's calendar (an expired or revoked token, missing permissions,
+  a provider outage), it never serves that as an empty, free-looking day and never caches it. The
+  tablet API answers 503 with `error_code: calendar_unavailable` and the room name
+- The tablet keeps its last known meetings for three minutes, with the amber "Calendar unavailable" label
+  (other failures keep "Sync interrupted", "No internet connection" or "Could not reach server"),
+  so a short outage does not blank the room. After that, or at once when it has nothing read before,
+  it shows a grey screen titled "Status unknown", at the size of a normal room status, that asks to have an admin check the
+  calendar connection in the portal. No meetings, no booking, LED strips neutral, admin actions in the
+  header. The paused screen uses the same title size; it recovers on its own at the normal polling pace
+- Older app versions treat the answer as any failed fetch: last known meetings plus the "Possibly
+  outdated" indicator (named "Sync interrupted" in newer versions), and polling backs off as for any failure. An older app that starts without
+  having read the calendar shows an empty day with that indicator
+- A failed read is remembered for 50 seconds, so a tablet, a board and the cache warmer asking in the
+  same minute make one provider call. Reconnecting the account clears it, so a refresh right after
+  reconnecting reads the calendar again. A tablet booking during an outage is refused with the same
+  code; the portal says the calendar could not be read
+- Boards show such a room in grey as "Unknown"; the portal marks it as a calendar that could not be read
+
 ### App Version
 - The app sends its version (`X-App-Version`, as in pubspec: 1.6.6+22) with every request; the device
   stores it when it changes
@@ -168,11 +187,13 @@ Part of the same **Configure display** screen, in the Branding, State texts and 
   - **Classic** (default): the screen framed in the status colour on black.
   - **Glass**: a dark navy screen with a soft glow in the status colour from the corners, a thick
     status border, frosted translucent buttons, chips, bottom bar and timeline (the schedule and booking popups too,
-    on a dark backdrop so the screen behind them does not read through), and the clock and the
+    on a dark backdrop so the screen behind them does not read through, with the meeting cards in the schedule
+    as glass panes instead of solid navy), and the clock and the
     title in a bolder display font (Space Grotesk). Border and glow are green when free, red in use,
     amber when a meeting is about to start or end or check-in is due, and grey while the tablet is
     offline or cannot reach the server; the status always comes with a word on screen. A status change
-    crossfades instead of jumping. A background image still works and sits under the glow.
+    crossfades instead of jumping. A background image still works and sits under the glow; the line under the status and
+    the line under the room name are set lighter with a soft shadow so they stay readable on a photo (classic keeps them flat grey).
 - Upload a custom **logo** (shown on the display)
 - Upload a custom **background image** or choose from built-in backgrounds
 - Choose a **font family**: Inter, Roboto, Open Sans, Lato, Poppins, Montserrat

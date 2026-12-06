@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\API;
 
 use App\Enums\DisplayStatus;
+use App\Exceptions\CalendarUnavailable;
 use App\Http\Requests\API\BookEventRequest;
 use App\Http\Resources\API\DisplayDataResource;
 use App\Http\Resources\API\DisplayResource;
@@ -94,6 +95,8 @@ class DisplayController extends ApiController
             );
 
             return $this->success(data: EventResource::collection($events));
+        } catch (CalendarUnavailable) {
+            return $this->calendarUnavailable(Display::find($displayId));
         } catch (\Exception $e) {
             report($e);
 
@@ -155,6 +158,10 @@ class DisplayController extends ApiController
             'day_start' => $day->start->toIso8601String(),
             'day_end' => $day->end->toIso8601String(),
         ]);
+
+        if ($exception instanceof CalendarUnavailable) {
+            return $this->calendarUnavailable($display);
+        }
 
         if ($exception !== null) {
             logger()->warning('Display data fetch failed', [
@@ -224,6 +231,9 @@ class DisplayController extends ApiController
             ]);
 
             return $this->success(data: new EventResource($event), code: 201);
+        } catch (CalendarUnavailable) {
+            // Booking blind could double-book the room, so it is refused, and the tablet says why.
+            return $this->calendarUnavailable(Display::find($displayId));
         } catch (\Exception $e) {
             logger()->error('Room booking failed', [
                 'user_id' => $device->user_id,

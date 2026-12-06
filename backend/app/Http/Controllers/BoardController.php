@@ -558,7 +558,7 @@ class BoardController extends Controller
                 return [
                     'display' => $display,
                     'status' => 'error',
-                    'statusText' => Lang::get('boards.error', [], $boardLanguage),
+                    'statusText' => Lang::get('boards.unknown', [], $boardLanguage),
                     'currentEvent' => null,
                     'nextEvent' => null,
                 ];

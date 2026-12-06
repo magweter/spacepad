@@ -353,10 +353,10 @@ it('handles errors gracefully', function () {
 
     $this->app->instance(OutlookService::class, $outlookService);
 
-    // Outlook fetch errors are handled gracefully: the display still loads with
-    // an empty event list rather than returning a 500 to the tablet.
+    // A calendar that cannot be read is not an empty day: an empty day reads on the tablet as a
+    // free room. The tablet gets a stable code and says the room's status is unknown.
     $this->actingAs($this->device)
         ->getJson('/api/events')
-        ->assertStatus(200)
-        ->assertJsonPath('data', []);
+        ->assertStatus(503)
+        ->assertJson(['error_code' => 'calendar_unavailable']);
 });

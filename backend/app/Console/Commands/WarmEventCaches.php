@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Enums\DisplayStatus;
+use App\Exceptions\CalendarUnavailable;
 use App\Models\Board;
 use App\Models\Display;
 use App\Services\EventService;
@@ -53,7 +54,11 @@ class WarmEventCaches extends Command
                 // The portal shows this room as not loaded and lists it under "Needs attention".
                 PortalEvents::markFailed($display);
                 $failed++;
-                report($e);
+                // A calendar that cannot be read is the customer's to reconnect, and the portal says
+                // so; reporting it every minute would only bury real errors.
+                if (! $e instanceof CalendarUnavailable) {
+                    report($e);
+                }
             }
         }
 

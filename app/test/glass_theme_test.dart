@@ -12,6 +12,7 @@ import 'package:spacepad/models/event_model.dart';
 import 'package:spacepad/models/event_status.dart';
 import 'package:spacepad/pages/dashboard_page.dart';
 import 'package:spacepad/translations/translations.dart';
+import 'package:tailwind_components/tailwind_components.dart';
 
 class _FakeDashboardController extends DashboardController {
   final DisplaySettingsModel settings;
@@ -149,6 +150,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(edge(), isNull);
   });
+
+  testWidgets('the schedule cards are glass in the glass theme, navy in the classic one', (tester) async {
+    BoxDecoration card() => tester
+        .widget<Container>(find.byKey(const ValueKey('schedule-card')).first)
+        .decoration as BoxDecoration;
+
+    await _pump(tester, 'glass', [_event('a', 30, 60)]);
+    await tester.tap(find.text('view_schedule'.tr));
+    await tester.pumpAndSettle();
+    expect(card().color, GlassTokens.glass);
+    expect((card().border as Border?)?.top.color, GlassTokens.glassBorder);
+
+    await _pump(tester, 'classic', [_event('a', 30, 60)]);
+    await tester.tap(find.text('view_schedule'.tr));
+    await tester.pumpAndSettle();
+    expect(card().color, TWColors.gray_800);
+    expect(card().border, isNull);
+  });
+
+  for (final theme in ['glass', 'classic']) {
+    testWidgets('the subtitle is set like the room line ($theme)', (tester) async {
+      final c = await _pump(tester, theme, [], location: 'Floor 1');
+      final subtitle = tester.widget<Text>(find.text(c.subtitle.trim())).style!;
+      final roomLine = tester.widget<Text>(find.byKey(const ValueKey('room-subline'))).style!;
+      expect(subtitle.color, roomLine.color);
+      expect(subtitle.shadows, roomLine.shadows);
+      // The soft shadow belongs to the glass theme; classic keeps flat grey text.
+      if (theme == 'glass') {
+        expect(subtitle.shadows, GlassTokens.photoShadow);
+        expect(subtitle.color, GlassTokens.textOnPhoto);
+      } else {
+        expect(subtitle.shadows, isNull);
+        expect(subtitle.color, TWColors.gray_400);
+      }
+    });
+  }
 
   group('the line under the room name', () {
     String? subline(WidgetTester tester) {
