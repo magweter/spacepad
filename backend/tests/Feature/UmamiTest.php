@@ -209,3 +209,17 @@ test('the path keeps campaign parameters and the step of a page, nothing else', 
         ->assertDontSee('secret-token')
         ->assertDontSee('someone');
 });
+
+test('an event without a browser goes out with a user agent Umami does not take for a bot', function () {
+    [$user, $workspace] = umamiUser();
+
+    $this->app->instance('request', Request::create('/webhooks/lemon-squeezy', 'POST'));
+    Umami::event('payment', ['revenue' => 8], $workspace, $user);
+
+    $sent = Http::recorded()->map(fn ($pair) => $pair[0])
+        ->first(fn (HttpRequest $request) => $request->url() === 'https://stats.example.com/api/send');
+
+    // The words isbot matches that a hand-written user agent is likely to contain.
+    expect($sent->header('User-Agent')[0])->toBe(Umami::SERVER_USER_AGENT)
+        ->and(Umami::SERVER_USER_AGENT)->not->toMatch('/server|bot|http|client|crawl|spider|headless|curl|guzzle/i');
+});
