@@ -285,10 +285,8 @@ class EventService
                         ]);
                     });
 
-                    // Wait for Google Calendar API to reflect the change (with retry logic)
-                    if ($calendar->google_account_id) {
-                        $this->waitForEventInApi($calendar, $externalEventId, $start, $end, true);
-                    }
+                    // No need to wait for Google to list the new event: the DB row above is merged
+                    // into what the display shows (getAllEvents), whether Google returns it yet or not.
 
                     return $event;
                 } catch (Exception $e) {
@@ -888,11 +886,11 @@ class EventService
                         $this->caldavService->deleteEvent($calendar->caldavAccount, $calendar->calendar_id, $event->external_id);
                     }
 
+                    // A provider can keep listing a deleted event for a moment (Google does). Hide it
+                    // instead of waiting for that to pass: once the row below is cancelled it no longer
+                    // matches, and would otherwise come back as an ordinary external event.
+                    $this->markEventReleased($display->id, $event->external_id, Carbon::parse($event->end));
                     $this->clearEventsCache($display);
-
-                    if ($calendar->google_account_id) {
-                        $this->waitForEventInApi($calendar, $event->external_id, $event->start, $event->end, false);
-                    }
 
                     $event->update(['status' => EventStatus::CANCELLED]);
 
@@ -945,6 +943,9 @@ class EventService
                     } elseif ($calendar->caldav_account_id) {
                         $this->caldavService->deleteEvent($calendar->caldavAccount, $calendar->calendar_id, $externalId);
                     }
+
+                    // The provider can keep listing it for a moment after the delete; hide it meanwhile.
+                    $this->markEventReleased($display->id, $externalId);
                     $this->clearEventsCache($display);
 
                     return;
@@ -1224,71 +1225,6 @@ class EventService
         }
 
         return null;
-    }
-
-    /**
-     * Wait for an event to appear or disappear in Google Calendar API.
-     * Retries with exponential backoff to handle Google's eventual consistency.
-     */
-    private function waitForEventInApi(Calendar $calendar, string $externalEventId, Carbon $start, Carbon $end, bool $shouldExist): void
-    {
-        if (! $calendar->google_account_id || ! $calendar->googleAccount) {
-            return; // Only wait for Google Calendar API
-        }
-
-        $maxAttempts = 5;
-        $baseDelay = 0.5; // Start with 500ms
-
-        for ($attempt = 1; $attempt <= $maxAttempts; $attempt++) {
-            try {
-                $googleEvents = $this->googleService->fetchEvents(
-                    $calendar->googleAccount,
-                    $calendar->calendar_id,
-                    $start->copy()->subHours(1),
-                    $end->copy()->addHours(1)
-                );
-
-                $eventExists = false;
-                foreach ($googleEvents as $googleEvent) {
-                    if ($googleEvent->getId() === $externalEventId) {
-                        $eventExists = true;
-                        break;
-                    }
-                }
-
-                if ($eventExists === $shouldExist) {
-                    return;
-                }
-
-                if ($attempt === $maxAttempts) {
-                    logger()->warning('Event state in Google API did not match expected state after retries', [
-                        'external_event_id' => $externalEventId,
-                        'expected_exists' => $shouldExist,
-                        'actual_exists' => $eventExists,
-                        'attempts' => $maxAttempts,
-                    ]);
-
-                    return;
-                }
-
-                $delay = $baseDelay * pow(2, $attempt - 1);
-                usleep((int) ($delay * 1000000));
-
-            } catch (Exception $e) {
-                logger()->warning('Error checking event in Google API during wait', [
-                    'error' => $e->getMessage(),
-                    'external_event_id' => $externalEventId,
-                    'attempt' => $attempt,
-                ]);
-
-                if ($attempt === $maxAttempts) {
-                    return;
-                }
-
-                $delay = $baseDelay * pow(2, $attempt - 1);
-                usleep((int) ($delay * 1000000));
-            }
-        }
     }
 
     /**
