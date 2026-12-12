@@ -149,8 +149,11 @@ class GoogleService
         // Set the access token for API requests
         $this->client->setAccessToken($account->token);
 
-        // Refresh the token if expired
-        if ($this->client->isAccessTokenExpired()) {
+        // Refresh the token if expired. Decide on our own token_expires_at, not on
+        // $client->isAccessTokenExpired(): the token is stored as a bare string, so the client never
+        // learns when it was issued and reports it as expired every time, which cost a refresh round
+        // trip (and a write) on every fetch.
+        if (! $account->token_expires_at || now()->addMinute()->gte($account->token_expires_at)) {
             $this->refreshToken($account);
         }
     }

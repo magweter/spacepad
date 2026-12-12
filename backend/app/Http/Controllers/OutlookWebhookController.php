@@ -2,23 +2,23 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\EventSubscription;
+use App\Services\EventService;
+use App\Services\OutlookService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Arr;
-use App\Services\OutlookService;
-use App\Models\EventSubscription;
 
 class OutlookWebhookController extends Controller
 {
-    public function __construct(protected OutlookService $outlookService)
-    {
-    }
+    public function __construct(
+        protected OutlookService $outlookService,
+        protected EventService $eventService,
+    ) {}
 
     /**
      * Handle incoming notifications from Microsoft Graph.
      *
-     * @param Request $request
-     * @return Response
      * @throws \Exception
      */
     public function handleNotification(Request $request): Response
@@ -36,13 +36,14 @@ class OutlookWebhookController extends Controller
 
         $newSyncTimestamp = now();
         $notifications = $request->input('value', []);
-        
+
         // Security: Limit number of notifications per request to prevent DoS
         if (count($notifications) > 100) {
             logger()->warning('Outlook webhook received too many notifications', [
                 'count' => count($notifications),
                 'ip' => $request->ip(),
             ]);
+
             return response('Too many notifications', 400);
         }
 
@@ -52,10 +53,11 @@ class OutlookWebhookController extends Controller
             $resourceId = Arr::get($notification, 'resourceData.id');
 
             // Check for required fields
-            if (!$resource || !$resourceId) {
+            if (! $resource || ! $resourceId) {
                 logger()->warning('Resource or ResourceData was missing from request body', [
                     'subscriptionId' => $subscriptionId,
                 ]);
+
                 continue;
             }
 
@@ -64,17 +66,18 @@ class OutlookWebhookController extends Controller
                 ->where('subscription_id', $subscriptionId)
                 ->first();
 
-            if (!$subscription) {
+            if (! $subscription) {
                 logger()->warning('Outlook webhook received for unknown subscription', [
                     'subscriptionId' => $subscriptionId,
                     'ip' => $request->ip(),
                 ]);
+
                 // Continue to next notification (don't reveal which subscriptions exist)
                 continue;
             }
 
-            // Clear events cache for display
-            cache()->forget($subscription->display->getEventsCacheKey());
+            // Refetch in the background; tablets keep the events they have until then
+            $this->eventService->refreshAfterWebhook($subscription->display);
 
             // Set new point to sync from
             $subscription->display->updateLastEventAt($newSyncTimestamp);

@@ -13,6 +13,7 @@ use App\Models\Workspace;
 use Exception;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 
 class OutlookService
@@ -77,6 +78,16 @@ class OutlookService
      */
     private function getAppOnlyToken(string $tenantId): string
     {
+        // The token endpoint takes one to two seconds to answer, and this runs inside a tablet's
+        // request on every cache miss. A token is valid for about an hour, so keep it per tenant
+        // and ask for a new one a few minutes before it runs out.
+        $cacheKey = 'outlook:app-only-token:'.sha1($this->clientId.'|'.$tenantId);
+
+        $cached = Cache::get($cacheKey);
+        if (is_string($cached) && $cached !== '') {
+            return $cached;
+        }
+
         $response = Http::asForm()->post(
             "https://login.microsoftonline.com/{$tenantId}/oauth2/v2.0/token",
             [
@@ -91,6 +102,11 @@ class OutlookService
 
         if (! $response->successful() || empty($data['access_token'])) {
             throw new Exception('Failed to obtain app-only token: '.($data['error_description'] ?? $response->body()));
+        }
+
+        $ttl = (int) ($data['expires_in'] ?? 0) - 300;
+        if ($ttl > 0) {
+            Cache::put($cacheKey, $data['access_token'], $ttl);
         }
 
         return $data['access_token'];

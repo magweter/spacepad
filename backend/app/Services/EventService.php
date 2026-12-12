@@ -1292,6 +1292,65 @@ class EventService
     }
 
     /**
+     * A calendar told us (by webhook) that a display's events changed: refetch them after the
+     * response has gone out, instead of emptying the cache.
+     *
+     * Emptying it made the next tablet to poll do the calendar call inside its own request, which
+     * is where the multi-second requests came from. Now the tablet keeps getting the events it
+     * had until the new ones are in, and nobody waits on the calendar.
+     *
+     * Notifications come in bursts (one change often sends several, and one webhook can carry
+     * many for the same room), so a refresh that is already waiting to run absorbs the rest. The
+     * flag is dropped as the refresh starts, so a change that lands while it is fetching still
+     * gets a refresh of its own.
+     */
+    public function refreshAfterWebhook(Display $display): void
+    {
+        if (! config('services.events.cache_enabled')) {
+            return;
+        }
+
+        $pendingKey = $display->getEventsCacheKey().':refresh-pending';
+
+        // add() only succeeds for the first caller; the TTL frees the flag if a refresh never runs.
+        if (! Cache::add($pendingKey, true, 60)) {
+            return;
+        }
+
+        $displayId = $display->id;
+
+        defer(function () use ($displayId, $pendingKey) {
+            Cache::forget($pendingKey);
+
+            $display = Display::query()
+                ->withCount(['eventSubscriptions' => function ($query) {
+                    $query->where('subscription_id', 'not like', 'pending_%');
+                }])
+                ->find($displayId);
+
+            if (! $display) {
+                return;
+            }
+
+            // The same key and lifetime getEventsForDisplay() reads and writes.
+            $subscribed = $display->event_subscriptions_count > 0;
+
+            try {
+                Cache::put(
+                    $subscribed ? $display->getEventsCacheKey() : $display->getEventsCacheKey().':fallback',
+                    $this->getAllEvents($display),
+                    $this->jitteredCacheTtl($subscribed ? 15 : 2)
+                );
+            } catch (\Throwable $e) {
+                // Rather an empty cache, and a tablet fetching for itself, than stale events
+                // that could sit there for the full TTL.
+                report($e);
+                $this->clearEventsCache($display);
+            }
+        });
+    }
+
+    /**
      * Clear all event cache entries for a display (both webhook-backed and fallback).
      */
     private function clearEventsCache(Display $display): void
