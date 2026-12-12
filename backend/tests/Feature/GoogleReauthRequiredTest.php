@@ -20,6 +20,14 @@ uses(RefreshDatabase::class);
  */
 function googleServiceAnswering(Response ...$responses): GoogleService
 {
+    // Set here, not read from the environment: CI runs on .env.example, which has no
+    // Google client, and an empty redirect URI makes the token request an invalid URL.
+    config([
+        'services.google.client_id' => 'test-client-id',
+        'services.google.client_secret' => 'test-client-secret',
+        'services.google.calendar_redirect' => 'https://spacepad.test/google-accounts/callback',
+    ]);
+
     $service = new GoogleService;
     $client = (fn () => $this->client)->call($service);
     $client->setHttpClient(new GuzzleClient(['handler' => HandlerStack::create(new MockHandler($responses)), 'http_errors' => false]));
