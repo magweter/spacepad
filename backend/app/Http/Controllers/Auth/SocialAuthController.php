@@ -9,6 +9,7 @@ use App\Services\Analytics\Umami;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Str;
 use Laravel\Socialite\Facades\Socialite;
+use Laravel\Socialite\Two\InvalidStateException;
 use Spatie\GoogleTagManager\GoogleTagManagerFacade as GoogleTagManager;
 
 abstract class SocialAuthController extends AuthController
@@ -34,6 +35,13 @@ abstract class SocialAuthController extends AuthController
 
     public function callback(): RedirectResponse
     {
+        // The provider sends the user back with ?error=... instead of a code when they
+        // cancel, or when their tenant needs an admin to approve the app first. Socialite
+        // would still try to exchange the (missing) code, which the provider rejects.
+        if (request()->has('error') || ! request()->filled('code')) {
+            return $this->providerDeclined();
+        }
+
         try {
             $socialUser = Socialite::driver($this->driver)->user();
 
@@ -64,6 +72,16 @@ abstract class SocialAuthController extends AuthController
             $user = $this->findOrCreateUser($socialUser);
 
             return $this->authenticateUser($user);
+        } catch (InvalidStateException) {
+            // The state in the session is gone: the callback URL was opened a second time
+            // (back button, refresh, a link preview bot replaying it). Not a fault to report.
+            logger()->info('Social login callback with an unknown or used state', [
+                'provider' => $this->driver,
+            ]);
+
+            return redirect()
+                ->route('login')
+                ->with('error', 'Your sign-in with '.Str::ucfirst($this->driver).' expired. Please try again.');
         } catch (\Exception $e) {
             report($e);
             Umami::event('login_failed', ['method' => (string) $this->driver, 'reason' => 'provider_error']);
@@ -76,6 +94,36 @@ abstract class SocialAuthController extends AuthController
                 ->route('login')
                 ->with('error', 'Authentication with '.Str::ucfirst($this->driver).' failed. Please try again.');
         }
+    }
+
+    /**
+     * The provider returned without an authorization code. This is a user or tenant
+     * decision, not a fault on our side, so it is logged but not reported.
+     */
+    protected function providerDeclined(): RedirectResponse
+    {
+        $error = (string) request('error', '');
+        $description = (string) request('error_description', '');
+        $provider = Str::ucfirst($this->driver);
+
+        logger()->info('Social login returned without a code', [
+            'provider' => $this->driver,
+            'error' => $error,
+            'error_description' => Str::limit($description, 300),
+        ]);
+
+        $needsAdminConsent = in_array($error, ['consent_required', 'interaction_required'], true)
+            || str_contains($description, 'AADSTS65001')
+            || str_contains($description, 'AADSTS90094')
+            || ($error === 'access_denied' && str_contains(strtolower($description), 'admin'));
+
+        $message = match (true) {
+            $needsAdminConsent => 'Your organization requires an administrator to approve Spacepad before you can sign in with '.$provider.'. Ask your IT administrator, or sign in with a magic link.',
+            $error === 'access_denied' => 'Sign-in with '.$provider.' was cancelled.',
+            default => 'Authentication with '.$provider.' failed. Please try again.',
+        };
+
+        return redirect()->route('login')->with('error', $message);
     }
 
     /**
