@@ -6,6 +6,7 @@ use App\Enums\AccountStatus;
 use App\Enums\GoogleBookingMethod;
 use App\Enums\PermissionType;
 use App\Exceptions\CalendarAccountMismatch;
+use App\Exceptions\CalendarReauthRequired;
 use App\Exceptions\CalendarUnavailable;
 use App\Models\Calendar;
 use App\Models\Display;
@@ -20,6 +21,7 @@ use Google\Service\Calendar\Event as GoogleEvent;
 use Google\Service\Calendar\EventAttendee;
 use Google\Service\Calendar\EventDateTime;
 use Google\Service\Directory;
+use Google\Service\Exception as GoogleServiceException;
 use Google\Service\Oauth2;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
@@ -58,6 +60,12 @@ class GoogleService
         $accessToken = $this->client->fetchAccessTokenWithAuthCode($authCode);
         if (Arr::exists($accessToken, 'error')) {
             throw new Exception('Error authenticating with Google: '.Arr::get($accessToken, 'error'));
+        }
+
+        // Refuse an account whose calendar permission was unticked on the consent screen,
+        // rather than saving one that fails as soon as its calendars are listed.
+        if (isset($accessToken['scope']) && ! self::grantsCalendarScopes((string) $accessToken['scope'], $permissionType)) {
+            throw CalendarReauthRequired::missingScopes();
         }
 
         $this->client->setAccessToken($accessToken['access_token']);
@@ -105,6 +113,36 @@ class GoogleService
     }
 
     /**
+     * The calendar scopes a token needs for the permission asked for. The directory scope is
+     * left out: an account without it simply has no rooms, its calendars still work.
+     *
+     * @return list<string>
+     */
+    public static function requiredCalendarScopes(PermissionType $permissionType): array
+    {
+        return $permissionType === PermissionType::WRITE
+            ? [GoogleCalendar::CALENDAR_EVENTS, GoogleCalendar::CALENDAR_READONLY]
+            : [GoogleCalendar::CALENDAR_EVENTS_READONLY, GoogleCalendar::CALENDAR_READONLY];
+    }
+
+    public static function grantsCalendarScopes(string $grantedScopes, PermissionType $permissionType): bool
+    {
+        $granted = preg_split('/\s+/', trim($grantedScopes)) ?: [];
+
+        return array_diff(self::requiredCalendarScopes($permissionType), $granted) === [];
+    }
+
+    private static function isMissingScope(GoogleServiceException $e): bool
+    {
+        if ($e->getCode() !== 403) {
+            return false;
+        }
+
+        return str_contains($e->getMessage(), 'ACCESS_TOKEN_SCOPE_INSUFFICIENT')
+            || collect($e->getErrors() ?? [])->contains(fn ($error) => ($error['reason'] ?? null) === 'insufficientPermissions');
+    }
+
+    /**
      * Generate Google OAuth URL for authentication.
      */
     public function getAuthUrl(PermissionType $permissionType = PermissionType::READ, ?string $state = null): string
@@ -119,15 +157,7 @@ class GoogleService
             Directory::ADMIN_DIRECTORY_RESOURCE_CALENDAR_READONLY,
         ];
 
-        if ($permissionType === PermissionType::WRITE) {
-            $scopes[] = GoogleCalendar::CALENDAR_EVENTS;
-            $scopes[] = GoogleCalendar::CALENDAR_READONLY;
-        } else {
-            $scopes[] = GoogleCalendar::CALENDAR_EVENTS_READONLY;
-            $scopes[] = GoogleCalendar::CALENDAR_READONLY;
-        }
-
-        $this->client->setScopes($scopes);
+        $this->client->setScopes([...$scopes, ...self::requiredCalendarScopes($permissionType)]);
 
         return $this->client->createAuthUrl();
     }
@@ -146,7 +176,7 @@ class GoogleService
     private function ensureAuthenticated(GoogleAccount $account): void
     {
         if ($account->status === AccountStatus::ERROR) {
-            throw new Exception('Google account needs re-authentication.');
+            throw CalendarReauthRequired::revoked();
         }
 
         if (! $account->token) {
@@ -176,6 +206,12 @@ class GoogleService
                 $account->update(['status' => AccountStatus::ERROR]);
             }
 
+            // Revoked or expired at Google (password change, removed access, Workspace policy):
+            // the person signs in again. The other two point at our OAuth client and are reported.
+            if ($error === 'invalid_grant') {
+                throw CalendarReauthRequired::revoked();
+            }
+
             throw new Exception('Error authenticating with Google: '.$error);
         }
 
@@ -191,7 +227,18 @@ class GoogleService
         $this->ensureAuthenticated($account);
 
         $service = new GoogleCalendar($this->client);
-        $calendarList = $service->calendarList->listCalendarList();
+
+        try {
+            $calendarList = $service->calendarList->listCalendarList();
+        } catch (GoogleServiceException $e) {
+            // Google's consent screen lets people untick the calendar permission: the account
+            // connects, but has no right to list calendars until it signs in again.
+            if (self::isMissingScope($e)) {
+                throw CalendarReauthRequired::missingScopes();
+            }
+
+            throw $e;
+        }
 
         return $calendarList->getItems();
     }

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\GoogleBookingMethod;
 use App\Enums\PermissionType;
 use App\Exceptions\CalendarAccountMismatch;
+use App\Exceptions\CalendarReauthRequired;
 use App\Http\Controllers\Concerns\VerifiesOAuthState;
 use App\Models\GoogleAccount;
 use App\Services\FunnelTracking;
@@ -192,7 +193,7 @@ class GoogleAccountsController extends Controller
                 $workspace,
                 $reconnect,
             );
-        } catch (CalendarAccountMismatch $e) {
+        } catch (CalendarAccountMismatch|CalendarReauthRequired $e) {
             return OnboardingReturn::back()->with('error', $e->getMessage());
         }
 
