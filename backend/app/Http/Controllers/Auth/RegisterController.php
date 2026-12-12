@@ -5,10 +5,9 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\RegisterRequest;
 use App\Models\User;
-use App\Notifications\MagicLoginNotification;
 use App\Services\Analytics\Umami;
 use App\Support\AuthPageUrls;
-use App\Support\MagicLoginLink;
+use App\Support\MagicLinkMailer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -66,8 +65,9 @@ class RegisterController extends Controller
             ]);
         }
 
-        $loginUrl = MagicLoginLink::create($user);
-        $user->notify(new MagicLoginNotification($loginUrl));
+        if (! MagicLinkMailer::send($user)) {
+            return redirect()->back()->withInput()->withErrors(['email' => MagicLinkMailer::FAILED_MESSAGE]);
+        }
 
         Umami::event('magic_link_sent', ['flow' => 'register'], null, $user);
 
@@ -106,8 +106,12 @@ class RegisterController extends Controller
 
         $user = User::where('email', $email)->first();
         if ($user) {
-            $loginUrl = MagicLoginLink::create($user);
-            $user->notify(new MagicLoginNotification($loginUrl));
+            if (! MagicLinkMailer::send($user)) {
+                return redirect()->route('register')
+                    ->with('registered', true)
+                    ->with('registered_email', $email)
+                    ->with('error', MagicLinkMailer::FAILED_MESSAGE);
+            }
 
             Umami::event('magic_link_sent', ['flow' => 'resend'], null, $user);
         }

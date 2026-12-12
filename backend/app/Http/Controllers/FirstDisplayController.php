@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\AccountStatus;
 use App\Enums\FunnelStep;
 use App\Enums\PermissionType;
+use App\Exceptions\CalendarReauthRequired;
 use App\Models\CalDAVAccount;
 use App\Models\Device;
 use App\Models\Display;
@@ -166,6 +167,9 @@ class FirstDisplayController extends Controller
                 $calendars = collect(app(CalDAVService::class)->fetchCalendars($account))
                     ->map(fn ($calendar) => ['id' => $calendar['id'], 'name' => $calendar['name'], 'detail' => null])->values()->all();
             }
+        } catch (CalendarReauthRequired $e) {
+            // Signing in again fixes it, and the step offers that right under the message.
+            return response()->json(['rooms' => [], 'calendars' => [], 'error' => $e->getMessage()]);
         } catch (Throwable $e) {
             report($e);
 

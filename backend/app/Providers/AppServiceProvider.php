@@ -11,6 +11,7 @@ use App\Observers\BoardObserver;
 use App\Observers\DisplayObserver;
 use App\Observers\EventObserver;
 use App\Observers\WorkspaceObserver;
+use Illuminate\Auth\Events\Authenticated;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Foundation\Events\DiagnosingHealth;
 use Illuminate\Http\Request;
@@ -21,8 +22,11 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Sanctum\Sanctum;
 use LemonSqueezy\Laravel\LemonSqueezy;
+use Sentry\State\Scope;
 use SocialiteProviders\Manager\SocialiteWasCalled;
 use SocialiteProviders\Microsoft\Provider;
+
+use function Sentry\configureScope;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -43,6 +47,12 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Sanctum::usePersonalAccessTokenModel(PersonalAccessToken::class);
+
+        // Tie errors to the signed-in user by id only (no e-mail or IP), so Sentry can tell
+        // one person hitting several errors apart from several people hitting one.
+        Event::listen(Authenticated::class, function (Authenticated $event) {
+            configureScope(fn (Scope $scope) => $scope->setUser(['id' => (string) $event->user->getAuthIdentifier()]));
+        });
 
         // Calendar webhooks, per sending IP. Microsoft checks a new subscription by calling
         // the webhook with a validationToken and fails the subscription ("NotificationURL is

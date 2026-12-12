@@ -1,5 +1,6 @@
 <?php
 
+use App\Exceptions\CalendarReauthRequired;
 use App\Http\Middleware\CheckUserActive;
 use App\Http\Middleware\CheckUserOnboarding;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -61,4 +62,7 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions) {
         Integration::handles($exceptions);
+
+        // The customer signs in again; nothing on our side to look at.
+        $exceptions->dontReport(CalendarReauthRequired::class);
     })->create();
