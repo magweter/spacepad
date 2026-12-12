@@ -18,6 +18,14 @@ use Illuminate\Support\Facades\Http;
 
 class OutlookService
 {
+    /**
+     * How long a Graph subscription on calendar events lives. Graph allows up to 10,080 minutes
+     * (just under seven days) for Outlook events; ten minutes less leaves room for clock skew.
+     * It used to be three hours, which meant a delete and a fresh create per display every
+     * three hours, with a gap without webhooks in between.
+     */
+    public const SUBSCRIPTION_LIFETIME_MINUTES = 10_070;
+
     const OAUTH_SCOPES_READ = 'openid email profile offline_access User.Read Calendars.Read.Shared Place.Read.All';
 
     const OAUTH_SCOPES_WRITE = 'openid email profile offline_access User.Read Calendars.ReadWrite.Shared Calendars.Read.Shared Place.Read.All';
@@ -643,7 +651,7 @@ class OutlookService
             'resource' => $resource,
             'changeType' => 'created,updated,deleted',
             'notificationUrl' => config('services.azure_ad.webhook_url'),
-            'expirationDateTime' => now()->addHours(3)->toISOString(),
+            'expirationDateTime' => now()->addMinutes(self::SUBSCRIPTION_LIFETIME_MINUTES)->toISOString(),
             'includeResourceData' => 'false',
         ];
 
@@ -705,6 +713,50 @@ class OutlookService
         logger()->info('Outlook subscription created', ['subscription_id' => Arr::get($responseBody, 'id')]);
 
         return $eventSubscription;
+    }
+
+    /**
+     * Push a live subscription's expiry out again with a PATCH, keeping its ID and saving the
+     * delete, create and validation round trip. Returns false when Graph would not extend it
+     * (it no longer knows the subscription, or the token is refused), so the caller can fall
+     * back to creating a new one.
+     */
+    public function renewEventSubscription(OutlookAccount $outlookAccount, EventSubscription $eventSubscription): bool
+    {
+        try {
+            $this->ensureAuthenticated($outlookAccount);
+
+            $expiration = now()->addMinutes(self::SUBSCRIPTION_LIFETIME_MINUTES);
+            $response = Http::withToken($outlookAccount->token)
+                ->patch("https://graph.microsoft.com/v1.0/subscriptions/{$eventSubscription->subscription_id}", [
+                    'expirationDateTime' => $expiration->toISOString(),
+                ]);
+        } catch (Exception $e) {
+            logger()->warning('Extending Outlook subscription failed', [
+                'subscription_id' => $eventSubscription->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return false;
+        }
+
+        if ($response->failed()) {
+            logger()->warning('Extending Outlook subscription failed', [
+                'subscription_id' => $eventSubscription->id,
+                'status' => $response->status(),
+                'error' => Arr::get($response->json() ?? [], 'error.message'),
+            ]);
+
+            return false;
+        }
+
+        $eventSubscription->update([
+            'expiration' => Carbon::parse($response->json('expirationDateTime') ?? $expiration),
+        ]);
+
+        logger()->info('Outlook subscription extended', ['subscription_id' => $eventSubscription->id]);
+
+        return true;
     }
 
     /**
