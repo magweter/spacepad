@@ -11,7 +11,8 @@ class SicpLedDriver implements LedDriver {
 
   @override
   Future<bool> show(LedColor color, {String? password}) async {
-    final result = await SicpService.instance.setLed(host, port, monitorId, on: color.on, r: color.r, g: color.g, b: color.b);
+    final result = await SicpService.instance.setLed(host, port, monitorId,
+        on: color.on, r: color.r, g: color.g, b: color.b);
     return result.ok;
   }
 }

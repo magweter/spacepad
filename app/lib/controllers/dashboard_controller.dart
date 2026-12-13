@@ -203,7 +203,8 @@ class DashboardController extends GetxController {
   /// Runs on every clock tick; LedService only talks to the display when the colour changes.
   void syncLed() {
     // A paused display says nothing about the room, so the strips go off too.
-    final enabled = (globalSettings.value?.ledEnabled ?? false) && displayBlock.value == null;
+    final enabled =
+        (globalSettings.value?.ledEnabled ?? false) && displayBlock.value == null;
     final password = globalSettings.value?.ledPassword;
 
     if (!enabled) {
@@ -506,7 +507,8 @@ class DashboardController extends GetxController {
     // Neutral on the room picker: the strips no longer say anything about a room.
     if (_ledDriven) {
       _ledDriven = false;
-      LedService.instance.apply(LedColor.white, password: globalSettings.value?.ledPassword);
+      LedService.instance
+          .apply(LedColor.white, password: globalSettings.value?.ledPassword);
     }
 
     Get.offAll(() => const DisplayPage());

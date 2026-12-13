@@ -6,20 +6,35 @@ import 'package:spacepad/services/led_service.dart';
 void main() {
   group('colorFor', () {
     test('a free room is green', () {
-      expect(LedService.colorFor(reserved: false, transitioning: false, checkInActive: false), LedColor.green);
+      expect(
+          LedService.colorFor(
+              reserved: false, transitioning: false, checkInActive: false),
+          LedColor.green);
     });
 
     test('a reserved room is red', () {
-      expect(LedService.colorFor(reserved: true, transitioning: false, checkInActive: false), LedColor.red);
+      expect(
+          LedService.colorFor(
+              reserved: true, transitioning: false, checkInActive: false),
+          LedColor.red);
     });
 
     test('a meeting about to start or end is orange, even while reserved', () {
-      expect(LedService.colorFor(reserved: false, transitioning: true, checkInActive: false), LedColor.orange);
-      expect(LedService.colorFor(reserved: true, transitioning: true, checkInActive: false), LedColor.orange);
+      expect(
+          LedService.colorFor(
+              reserved: false, transitioning: true, checkInActive: false),
+          LedColor.orange);
+      expect(
+          LedService.colorFor(
+              reserved: true, transitioning: true, checkInActive: false),
+          LedColor.orange);
     });
 
     test('waiting for a check-in is orange', () {
-      expect(LedService.colorFor(reserved: false, transitioning: false, checkInActive: true), LedColor.orange);
+      expect(
+          LedService.colorFor(
+              reserved: false, transitioning: false, checkInActive: true),
+          LedColor.orange);
     });
   });
 

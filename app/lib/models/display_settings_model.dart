@@ -13,6 +13,7 @@ class DisplaySettingsModel {
   bool showMeetingTitle;
   String? logoUrl;
   String? backgroundImageUrl;
+
   /// 'classic' (the original look) or 'glass'.
   String theme;
   String fontFamily;
@@ -35,6 +36,7 @@ class DisplaySettingsModel {
   String fontSizeToolbar;
   String fontSizeCalendar;
   bool ledEnabled;
+
   /// The password of the panel's LED API. Only sent to the tablet assigned to the display.
   String? ledPassword;
 
@@ -161,4 +163,4 @@ class DisplaySettingsModel {
       'led_enabled': ledEnabled,
     };
   }
-} 
+}

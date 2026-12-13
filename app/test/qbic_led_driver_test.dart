@@ -10,7 +10,12 @@ import 'package:spacepad/services/led/qbic_led_driver.dart';
 
 void main() {
   test('recognises the Qbic panels with LEDs by their model name', () {
-    for (final model in ['TD-1050', 'TD-1060 Slim', 'Qbic TD-1060 Pro', 'td1060_slim']) {
+    for (final model in [
+      'TD-1050',
+      'TD-1060 Slim',
+      'Qbic TD-1060 Pro',
+      'td1060_slim'
+    ]) {
       expect(QbicLedDriver.supportsModel(model), isTrue, reason: model);
     }
     for (final model in ['TD-1070', 'Pixel 8', '10BDL3051T']) {
@@ -32,10 +37,17 @@ void main() {
           if (request.url.path == '/v1/oauth2/token') {
             final grant = jsonDecode(request.body) as Map;
             final ok = grant['grant_type'] == 'password'
-                ? grant['username'] == 'admin' && grant['password'] == panelPassword
+                ? grant['username'] == 'admin' &&
+                    grant['password'] == panelPassword
                 : grant['refresh_token'] == 'r1';
             if (!ok) return http.Response('{"detail":"Invalid_client"}', 400);
-            return http.Response(jsonEncode({'access_token': 't${log.length}', 'refresh_token': 'r1', 'token_type': 'Bearer'}), 200);
+            return http.Response(
+                jsonEncode({
+                  'access_token': 't${log.length}',
+                  'refresh_token': 'r1',
+                  'token_type': 'Bearer'
+                }),
+                200);
           }
           if (auth == null || expireNextToken) {
             expireNextToken = false;
@@ -55,7 +67,9 @@ void main() {
       expireNextToken = false;
     });
 
-    test('signs in with the factory password, finds the LEDs and reuses the token', () async {
+    test(
+        'signs in with the factory password, finds the LEDs and reuses the token',
+        () async {
       final driver = QbicLedDriver(client: panel);
 
       expect(await driver.show(LedColor.red), isTrue);
@@ -115,20 +129,26 @@ void main() {
       );
     });
 
-    test('an invalid response never ends up in the error, it can hold a token', () async {
-      final driver = QbicLedDriver(client: () => MockClient((_) async => http.Response('{"access_token":"sensitive"', 200)));
+    test('an invalid response never ends up in the error, it can hold a token',
+        () async {
+      final driver = QbicLedDriver(
+          client: () => MockClient(
+              (_) async => http.Response('{"access_token":"sensitive"', 200)));
 
       await expectLater(
         driver.show(LedColor.green),
-        throwsA(isA<FormatException>().having((e) => e.toString(), 'text', isNot(contains('sensitive')))),
+        throwsA(isA<FormatException>()
+            .having((e) => e.toString(), 'text', isNot(contains('sensitive')))),
       );
     });
 
     test('gives up after the timeout and closes the connection', () async {
       final client = _ClosingClient((_) => Completer<http.Response>().future);
-      final driver = QbicLedDriver(client: () => client, timeout: const Duration(milliseconds: 10));
+      final driver = QbicLedDriver(
+          client: () => client, timeout: const Duration(milliseconds: 10));
 
-      await expectLater(driver.show(LedColor.green), throwsA(isA<TimeoutException>()));
+      await expectLater(
+          driver.show(LedColor.green), throwsA(isA<TimeoutException>()));
       expect(client.closed, isTrue);
     });
   });

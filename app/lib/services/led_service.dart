@@ -42,7 +42,10 @@ class LedService {
   ///
   /// Same precedence as the coloured border on the dashboard: a meeting about to start or end
   /// (or waiting for a check-in) is orange, a running meeting red, otherwise green.
-  static LedColor colorFor({required bool reserved, required bool transitioning, required bool checkInActive}) {
+  static LedColor colorFor(
+      {required bool reserved,
+      required bool transitioning,
+      required bool checkInActive}) {
     if (transitioning || checkInActive) return LedColor.orange;
     if (reserved) return LedColor.red;
     return LedColor.green;
