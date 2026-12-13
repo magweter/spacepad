@@ -29,7 +29,7 @@ A privacy-focused room display app that shows real-time room availability, synce
 - Time remaining in current meeting ("Till end of day" for an all-day event, "Until <date>" when it runs for several days)
 - Time until next meeting
 - Next upcoming event preview
-- LED strips on Philips signage displays (Network SICP) follow the same colours: green, orange and red, white on the room picker. Optional per display, off by default
+- LED strips on Philips signage displays (Network SICP) and Qbic TD-1050/TD-1060 panels follow the same colours: green, orange and red, white on the room picker. Optional per display, off by default
 
 ### Clock & Identity
 - Real-time digital clock
@@ -170,7 +170,8 @@ Neither the names nor these two are inherited from a profile: they belong to the
 | Show meeting title | On/off |
 | Show meeting location | On/off (default off) |
 | All-day events block the room | On/off (default on) |
-| LED strips follow the room state | On/off (default off), Philips SICP displays only |
+| LED strips follow the room state | On/off (default off), Philips SICP displays and Qbic TD-1050/TD-1060 panels |
+| Qbic password | The panel's local API password, shown with the LED setting; empty uses the factory default |
 | Hide admin actions | On/off |
 | Border thickness | Small / Medium / Large |
 
