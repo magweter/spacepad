@@ -6,4 +6,8 @@
             <certificates src="@raw/isrg_root_x1"/>
         </trust-anchors>
     </base-config>
+    <!-- Qbic panels expose their LED API on the device itself over plain HTTP. -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
 </network-security-config>

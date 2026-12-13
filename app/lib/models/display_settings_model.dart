@@ -35,6 +35,8 @@ class DisplaySettingsModel {
   String fontSizeToolbar;
   String fontSizeCalendar;
   bool ledEnabled;
+  /// The password of the panel's LED API. Only sent to the tablet assigned to the display.
+  String? ledPassword;
 
   DisplaySettingsModel({
     required this.checkInEnabled,
@@ -72,6 +74,7 @@ class DisplaySettingsModel {
     this.fontSizeToolbar = 'normal',
     this.fontSizeCalendar = 'normal',
     this.ledEnabled = false,
+    this.ledPassword,
   });
 
   factory DisplaySettingsModel.fromJson(Map data) {
@@ -115,6 +118,7 @@ class DisplaySettingsModel {
       fontSizeCalendar: data['font_size_calendar'] ?? 'normal',
       // Off unless the portal says so: a tablet must never probe a port nobody asked it to.
       ledEnabled: data['led_enabled'] ?? false,
+      ledPassword: data['led_password'],
     );
   }
 
