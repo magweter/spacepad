@@ -2,6 +2,7 @@
 
 use App\Models\CalDAVAccount;
 use App\Services\CalDAVService;
+use Illuminate\Support\Carbon;
 use Sabre\DAV\Client;
 use Sabre\HTTP\RequestInterface;
 use Sabre\HTTP\Response;
@@ -21,12 +22,12 @@ function caldavPropertyResponse(string $path, string $properties): Response
         XML);
 }
 
-test('caldav lists calendars in the discovered home or the legacy collection', function (array $discovery, string $home) {
-    $origin = 'https://dav.example.test';
+test('caldav lists calendars and reads the selected calendar on the configured server', function (array $discovery, string $home) {
+    $origin = 'https://dav.example.test:8443';
     $account = new CalDAVAccount(['url' => $origin.'/dav', 'username' => 'user', 'password' => 'password']);
     $client = Mockery::mock(Client::class.'[send]', [['baseUri' => $account->url]]);
     $service = Mockery::mock(CalDAVService::class)->makePartial()->shouldAllowMockingProtectedMethods();
-    $service->shouldReceive('makeClient')->once()->andReturn($client);
+    $service->shouldReceive('makeClient')->twice()->andReturn($client);
 
     foreach ($discovery as [$path, $properties]) {
         $client->shouldReceive('send')->once()->ordered()
@@ -45,9 +46,18 @@ test('caldav lists calendars in the discovered home or the legacy collection', f
             <c:calendar-description>Meeting room</c:calendar-description>
         '));
 
-    expect($service->fetchCalendars($account))->toBe([
-        ['id' => $calendar, 'name' => 'Boardroom', 'description' => 'Meeting room'],
+    $client->shouldReceive('send')->once()->ordered()
+        ->with(Mockery::on(fn (RequestInterface $request) => $request->getMethod() === 'REPORT'
+            && $request->getUrl() === $origin.$calendar))
+        ->andReturn(caldavPropertyResponse($calendar, ''));
+
+    $calendars = $service->fetchCalendars($account);
+    expect($calendars)->toBe([
+        ['id' => $origin.$calendar, 'name' => 'Boardroom', 'description' => 'Meeting room'],
     ]);
+
+    $start = Carbon::parse('2026-12-13T14:00:00Z');
+    expect($service->fetchEvents($account, $calendars[0]['id'], $start, $start->copy()->addHour()))->toBe([]);
 })->with([
     'home advertised alongside the authenticated principal' => [
         [['/dav', '
@@ -65,6 +75,26 @@ test('caldav lists calendars in the discovered home or the legacy collection', f
     ],
     'no discovery properties' => [[['/dav', '']], '/dav/calendars/user/'],
     'discovery PROPFIND not allowed' => [[['/dav', 405]], '/dav/calendars/user/'],
+]);
+
+test('caldav connection accepts an authenticated principal or a usable direct calendar home', function (string $properties, bool $success) {
+    $url = 'https://dav.example.test/principals/room/';
+    $client = Mockery::mock(Client::class.'[send]', [['baseUri' => rtrim($url, '/')]]);
+    $service = Mockery::mock(CalDAVService::class)->makePartial()->shouldAllowMockingProtectedMethods();
+    $service->shouldReceive('makeClient')->once()->andReturn($client);
+    $client->shouldReceive('send')->once()
+        ->with(Mockery::on(fn (RequestInterface $request) => $request->getMethod() === 'PROPFIND'
+            && $request->getUrl() === rtrim($url, '/')
+            && $request->getHeader('Depth') === '0'
+            && str_contains($request->getBodyAsString(), 'current-user-principal')
+            && str_contains($request->getBodyAsString(), 'calendar-home-set')))
+        ->andReturn(caldavPropertyResponse('/principals/room', $properties));
+
+    expect($service->checkConnection($url, 'user', 'password')['success'])->toBe($success);
+})->with([
+    'direct room calendar home only' => ['<c:calendar-home-set><d:href>/homes/room/</d:href></c:calendar-home-set>', true],
+    'authenticated principal only' => ['<d:current-user-principal><d:href>/principals/user/</d:href></d:current-user-principal>', true],
+    'unusable calendar home' => ['<c:calendar-home-set><d:href>relative</d:href></c:calendar-home-set>', false],
 ]);
 
 test('caldav reads escaped calendar data with a different namespace prefix and bare carriage returns', function () {

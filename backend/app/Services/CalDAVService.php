@@ -16,6 +16,10 @@ use UnexpectedValueException;
 
 class CalDAVService
 {
+    private const CALENDAR_HOME_SET = '{urn:ietf:params:xml:ns:caldav}calendar-home-set';
+
+    private const CURRENT_USER_PRINCIPAL = '{DAV:}current-user-principal';
+
     private Client $client;
 
     public function __construct()
@@ -59,8 +63,13 @@ class CalDAVService
                     continue;
                 }
 
+                $id = $this->urlOnServer($this->client, $path);
+                if ($id === null) {
+                    throw new UnexpectedValueException('Invalid calendar URL in CalDAV response');
+                }
+
                 $calendars[] = [
-                    'id' => $path,
+                    'id' => $id,
                     'name' => $properties['{DAV:}displayname'] ?? basename($path),
                     'description' => $properties['{urn:ietf:params:xml:ns:caldav}calendar-description'] ?? '',
                 ];
@@ -80,15 +89,13 @@ class CalDAVService
      */
     private function calendarHome(CalDAVAccount $account): string
     {
-        $homeSet = '{urn:ietf:params:xml:ns:caldav}calendar-home-set';
-        $principal = '{DAV:}current-user-principal';
-
         try {
-            $properties = $this->client->propFind('', [$homeSet, $principal]);
-            $home = $this->hrefOnServer($properties[$homeSet] ?? null);
+            $properties = $this->client->propFind('', [self::CALENDAR_HOME_SET, self::CURRENT_USER_PRINCIPAL]);
+            $home = $this->hrefOnServer($this->client, $properties[self::CALENDAR_HOME_SET] ?? null);
 
-            if ($home === null && ($url = $this->hrefOnServer($properties[$principal] ?? null)) !== null) {
-                $home = $this->hrefOnServer($this->client->propFind($url, [$homeSet])[$homeSet] ?? null);
+            if ($home === null && ($url = $this->hrefOnServer($this->client, $properties[self::CURRENT_USER_PRINCIPAL] ?? null)) !== null) {
+                $principal = $this->client->propFind($url, [self::CALENDAR_HOME_SET]);
+                $home = $this->hrefOnServer($this->client, $principal[self::CALENDAR_HOME_SET] ?? null);
             }
 
             if ($home !== null) {
@@ -104,21 +111,30 @@ class CalDAVService
         return rtrim($account->url, '/')."/calendars/$account->username/";
     }
 
-    /**
-     * Resolve a DAV:href path on the configured server, not on a server named by the response.
-     */
-    private function hrefOnServer(mixed $property): ?string
+    private function hrefOnServer(Client $client, mixed $property): ?string
     {
         foreach (is_array($property) ? $property : [] as $element) {
             if (($element['name'] ?? null) === '{DAV:}href') {
-                $path = parse_url((string) $element['value'], PHP_URL_PATH);
-                if (is_string($path) && str_starts_with($path, '/')) {
-                    return $this->client->getAbsoluteUrl('/').substr($path, 1);
+                $href = $element['value'] ?? null;
+                if (is_string($href) && ($url = $this->urlOnServer($client, $href)) !== null) {
+                    return $url;
                 }
             }
         }
 
         return null;
+    }
+
+    private function urlOnServer(Client $client, string $href): ?string
+    {
+        // A leading double slash in a DAV path is part of the path, not an authority.
+        $path = str_starts_with($href, '/')
+            ? substr($href, 0, strcspn($href, '?#'))
+            : parse_url($href, PHP_URL_PATH);
+
+        return is_string($path) && str_starts_with($path, '/')
+            ? $client->getAbsoluteUrl('/').substr($path, 1)
+            : null;
     }
 
     public function fetchEvents(
@@ -349,12 +365,13 @@ XML;
 
             $client = $this->makeClient($settings);
 
-            // Try to fetch the principal URL to verify connection
             $response = $client->propFind('', [
-                '{DAV:}current-user-principal',
+                self::CURRENT_USER_PRINCIPAL,
+                self::CALENDAR_HOME_SET,
             ], 0);
 
-            if (isset($response['{DAV:}current-user-principal'])) {
+            if (isset($response[self::CURRENT_USER_PRINCIPAL])
+                || $this->hrefOnServer($client, $response[self::CALENDAR_HOME_SET] ?? null) !== null) {
                 return [
                     'success' => true,
                     'message' => 'Successfully connected to CalDAV server',
@@ -363,7 +380,7 @@ XML;
 
             return [
                 'success' => false,
-                'message' => 'Failed to connect to CalDAV server: Could not find principal URL',
+                'message' => 'Failed to connect to CalDAV server: Could not find a calendar home or principal URL',
             ];
 
         } catch (\Exception $e) {
