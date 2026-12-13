@@ -22,7 +22,7 @@ function caldavPropertyResponse(string $path, string $properties): Response
         XML);
 }
 
-test('caldav lists calendars and reads the selected calendar on the configured server', function (array $discovery, string $home) {
+test('caldav lists calendars and reads the selected calendar on the configured server', function (array $discovery, string $home, string $hrefOrigin, string $query) {
     $origin = 'https://dav.example.test:8443';
     $account = new CalDAVAccount(['url' => $origin.'/dav', 'username' => 'user', 'password' => 'password']);
     $client = Mockery::mock(Client::class.'[send]', [['baseUri' => $account->url]]);
@@ -36,11 +36,11 @@ test('caldav lists calendars and reads the selected calendar on the configured s
             ->andReturn(is_int($properties) ? new Response($properties) : caldavPropertyResponse($path, $properties));
     }
 
-    $calendar = $home.'boardroom/';
+    $calendar = $home.'boardroom/'.$query;
     $client->shouldReceive('send')->once()->ordered()
         ->with(Mockery::on(fn (RequestInterface $request) => $request->getMethod() === 'PROPFIND'
             && $request->getUrl() === $origin.$home && $request->getHeader('Depth') === '1'))
-        ->andReturn(caldavPropertyResponse($calendar, '
+        ->andReturn(caldavPropertyResponse($hrefOrigin.$calendar, '
             <d:resourcetype><d:collection/><c:calendar/></d:resourcetype>
             <d:displayname>Boardroom</d:displayname>
             <c:calendar-description>Meeting room</c:calendar-description>
@@ -75,6 +75,10 @@ test('caldav lists calendars and reads the selected calendar on the configured s
     ],
     'no discovery properties' => [[['/dav', '']], '/dav/calendars/user/'],
     'discovery PROPFIND not allowed' => [[['/dav', 405]], '/dav/calendars/user/'],
+])->with([
+    'path without query' => ['', ''],
+    'path with query' => ['', '?view=room'],
+    'absolute href with query' => ['https://alias.example.test', '?view=room'],
 ]);
 
 test('caldav connection accepts an authenticated principal or a usable direct calendar home', function (string $properties, bool $success) {

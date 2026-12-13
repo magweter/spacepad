@@ -128,9 +128,15 @@ class CalDAVService
     private function urlOnServer(Client $client, string $href): ?string
     {
         // A leading double slash in a DAV path is part of the path, not an authority.
-        $path = str_starts_with($href, '/')
-            ? substr($href, 0, strcspn($href, '?#'))
-            : parse_url($href, PHP_URL_PATH);
+        if (str_starts_with($href, '/')) {
+            $path = substr($href, 0, strcspn($href, '#'));
+        } else {
+            $parts = parse_url($href);
+            $path = $parts['path'] ?? null;
+            if (is_string($path) && isset($parts['query'])) {
+                $path .= '?'.$parts['query'];
+            }
+        }
 
         return is_string($path) && str_starts_with($path, '/')
             ? $client->getAbsoluteUrl('/').substr($path, 1)
