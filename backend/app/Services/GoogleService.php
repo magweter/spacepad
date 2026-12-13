@@ -5,6 +5,9 @@ namespace App\Services;
 use App\Enums\AccountStatus;
 use App\Enums\GoogleBookingMethod;
 use App\Enums\PermissionType;
+use App\Exceptions\CalendarAccountMismatch;
+use App\Exceptions\CalendarReauthRequired;
+use App\Exceptions\CalendarUnavailable;
 use App\Models\Calendar;
 use App\Models\Display;
 use App\Models\EventSubscription;
@@ -18,6 +21,7 @@ use Google\Service\Calendar\Event as GoogleEvent;
 use Google\Service\Calendar\EventAttendee;
 use Google\Service\Calendar\EventDateTime;
 use Google\Service\Directory;
+use Google\Service\Exception as GoogleServiceException;
 use Google\Service\Oauth2;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
@@ -43,11 +47,25 @@ class GoogleService
      *
      * @throws Exception
      */
-    public function authenticateGoogleAccount(string $authCode, PermissionType $permissionType = PermissionType::READ, ?GoogleBookingMethod $bookingMethod = null, ?Workspace $workspace = null): GoogleAccount
+    /**
+     * Exchange the sign-in code and save the account. Signing in again ($reconnect) updates that
+     * account and only accepts the same Google account. Otherwise the same Google account in the
+     * same workspace is one account, whoever of its members connects it: it is updated, never
+     * added a second time, and keeps its booking method unless a new one is given.
+     *
+     * @throws CalendarAccountMismatch
+     */
+    public function authenticateGoogleAccount(string $authCode, PermissionType $permissionType = PermissionType::READ, ?GoogleBookingMethod $bookingMethod = null, ?Workspace $workspace = null, ?GoogleAccount $reconnect = null): GoogleAccount
     {
         $accessToken = $this->client->fetchAccessTokenWithAuthCode($authCode);
         if (Arr::exists($accessToken, 'error')) {
             throw new Exception('Error authenticating with Google: '.Arr::get($accessToken, 'error'));
+        }
+
+        // Refuse an account whose calendar permission was unticked on the consent screen,
+        // rather than saving one that fails as soon as its calendars are listed.
+        if (isset($accessToken['scope']) && ! self::grantsCalendarScopes((string) $accessToken['scope'], $permissionType)) {
+            throw CalendarReauthRequired::missingScopes();
         }
 
         $this->client->setAccessToken($accessToken['access_token']);
@@ -61,85 +79,104 @@ class GoogleService
         // and such rows are invisible to every workspace-scoped query and policy.
         $workspaceId = ($workspace ?? auth()->user()->getSelectedWorkspace())?->id;
 
+        if ($reconnect && $reconnect->google_id !== $googleUserInfo->id) {
+            throw CalendarAccountMismatch::for($reconnect->email, $googleUserInfo->email);
+        }
+
+        $account = $reconnect ?? GoogleAccount::query()
+            ->where('google_id', $googleUserInfo->id)
+            ->where('workspace_id', $workspaceId)
+            ->oldest()
+            ->first();
+
+        $account ??= new GoogleAccount(['user_id' => auth()->id(), 'workspace_id' => $workspaceId]);
+
         // Save the user's Google account and tokens in the database
-        return GoogleAccount::updateOrCreate(
-            [
-                'user_id' => auth()->id(),
-                'google_id' => $googleUserInfo->id,
-                'workspace_id' => $workspaceId,
-            ],
-            [
-                'user_id' => auth()->id(),
-                'workspace_id' => $workspaceId,
-                'email' => $googleUserInfo->email,
-                'name' => $googleUserInfo->name,
-                'avatar' => $googleUserInfo->picture,
-                'hosted_domain' => $googleUserInfo->hd,
-                'token' => $accessToken['access_token'],
-                'refresh_token' => $accessToken['refresh_token'] ?? null,
-                'token_expires_at' => now()->addSeconds($accessToken['expires_in']),
-                'status' => AccountStatus::CONNECTED,
-                'permission_type' => $permissionType,
-                'booking_method' => $bookingMethod,
-            ]
-        );
+        $account->fill([
+            'google_id' => $googleUserInfo->id,
+            'email' => $googleUserInfo->email,
+            'name' => $googleUserInfo->name,
+            'avatar' => $googleUserInfo->picture,
+            'hosted_domain' => $googleUserInfo->hd,
+            'token' => $accessToken['access_token'],
+            'refresh_token' => $accessToken['refresh_token'] ?? null,
+            'token_expires_at' => now()->addSeconds($accessToken['expires_in']),
+            'status' => AccountStatus::CONNECTED,
+            'permission_type' => $permissionType,
+        ]);
+        if ($bookingMethod !== null || ! $account->exists) {
+            $account->booking_method = $bookingMethod;
+        }
+        $account->save();
+
+        return $account;
     }
 
     /**
-     * Determine if a Google account is personal or business
+     * The calendar scopes a token needs for the permission asked for. The directory scope is
+     * left out: an account without it simply has no rooms, its calendars still work.
+     *
+     * @return list<string>
      */
-    public function isGoogleBusiness(GoogleAccount $account): bool
+    public static function requiredCalendarScopes(PermissionType $permissionType): array
     {
-        $this->ensureAuthenticated($account);
+        return $permissionType === PermissionType::WRITE
+            ? [GoogleCalendar::CALENDAR_EVENTS, GoogleCalendar::CALENDAR_READONLY]
+            : [GoogleCalendar::CALENDAR_EVENTS_READONLY, GoogleCalendar::CALENDAR_READONLY];
+    }
 
-        try {
-            $googleService = new Oauth2($this->client);
-            $googleUserInfo = $googleService->userinfo->get();
+    public static function grantsCalendarScopes(string $grantedScopes, PermissionType $permissionType): bool
+    {
+        $granted = preg_split('/\s+/', trim($grantedScopes)) ?: [];
 
-            // Check if it's a Gmail account
-            $isGmail = str_ends_with(strtolower($googleUserInfo->email), '@gmail.com') ||
-                str_ends_with(strtolower($googleUserInfo->email), '@googlemail.com');
+        return array_diff(self::requiredCalendarScopes($permissionType), $granted) === [];
+    }
 
-            // If it's not Gmail and has a hosted domain, it's a business account
-            return ! $isGmail && isset($googleUserInfo->hd);
-        } catch (Exception $e) {
-            logger()->error('Error checking Google account type', [
-                'error' => $e->getMessage(),
-                'trace' => $e->getTraceAsString(),
-            ]);
-
+    private static function isMissingScope(GoogleServiceException $e): bool
+    {
+        if ($e->getCode() !== 403) {
             return false;
         }
+
+        return str_contains($e->getMessage(), 'ACCESS_TOKEN_SCOPE_INSUFFICIENT')
+            || collect($e->getErrors() ?? [])->contains(fn ($error) => ($error['reason'] ?? null) === 'insufficientPermissions');
     }
 
     /**
      * Generate Google OAuth URL for authentication.
      */
-    public function getAuthUrl(PermissionType $permissionType = PermissionType::READ): string
+    public function getAuthUrl(PermissionType $permissionType = PermissionType::READ, ?string $state = null): string
     {
+        if ($state !== null) {
+            $this->client->setState($state);
+        }
+
         $scopes = [
             Oauth2::USERINFO_EMAIL,
             Oauth2::USERINFO_PROFILE,
             Directory::ADMIN_DIRECTORY_RESOURCE_CALENDAR_READONLY,
         ];
 
-        if ($permissionType === PermissionType::WRITE) {
-            $scopes[] = GoogleCalendar::CALENDAR_EVENTS;
-            $scopes[] = GoogleCalendar::CALENDAR_READONLY;
-        } else {
-            $scopes[] = GoogleCalendar::CALENDAR_EVENTS_READONLY;
-            $scopes[] = GoogleCalendar::CALENDAR_READONLY;
-        }
-
-        $this->client->setScopes($scopes);
+        $this->client->setScopes([...$scopes, ...self::requiredCalendarScopes($permissionType)]);
 
         return $this->client->createAuthUrl();
+    }
+
+    /**
+     * A Calendar API client signed in as the account, refreshed when needed. Used by the
+     * end-to-end fixture (App\E2E\GoogleGateway) for writes the product itself never makes.
+     */
+    public function calendarServiceFor(GoogleAccount $account): GoogleCalendar
+    {
+        $this->ensureAuthenticated($account);
+
+        return new GoogleCalendar($this->client);
     }
 
     private function ensureAuthenticated(GoogleAccount $account): void
     {
         if ($account->status === AccountStatus::ERROR) {
-            throw new Exception('Google account needs re-authentication.');
+            throw CalendarReauthRequired::revoked();
         }
 
         if (! $account->token) {
@@ -169,6 +206,12 @@ class GoogleService
                 $account->update(['status' => AccountStatus::ERROR]);
             }
 
+            // Revoked or expired at Google (password change, removed access, Workspace policy):
+            // the person signs in again. The other two point at our OAuth client and are reported.
+            if ($error === 'invalid_grant') {
+                throw CalendarReauthRequired::revoked();
+            }
+
             throw new Exception('Error authenticating with Google: '.$error);
         }
 
@@ -184,7 +227,18 @@ class GoogleService
         $this->ensureAuthenticated($account);
 
         $service = new GoogleCalendar($this->client);
-        $calendarList = $service->calendarList->listCalendarList();
+
+        try {
+            $calendarList = $service->calendarList->listCalendarList();
+        } catch (GoogleServiceException $e) {
+            // Google's consent screen lets people untick the calendar permission: the account
+            // connects, but has no right to list calendars until it signs in again.
+            if (self::isMissingScope($e)) {
+                throw CalendarReauthRequired::missingScopes();
+            }
+
+            throw $e;
+        }
 
         return $calendarList->getItems();
     }
@@ -306,6 +360,10 @@ class GoogleService
 
             return $createdEvent;
         } catch (Exception $e) {
+            if (CalendarUnavailable::isCause($e)) {
+                throw CalendarUnavailable::because($e);
+            }
+
             throw new Exception('Failed to create Google event: '.$e->getMessage());
         }
     }
@@ -488,7 +546,7 @@ class GoogleService
             // Throw exception for user errors (4xx) so the command can handle it
             // Return null for server errors (5xx) or connection errors to avoid marking display as error
             if ($isUserError) {
-                throw new Exception("Failed to create Google subscription: HTTP {$statusCode} - ".$e->getMessage());
+                throw new Exception("Failed to create Google subscription: HTTP {$statusCode} - ".$e->getMessage(), $statusCode, $e);
             }
 
             // For connection errors, timeouts, etc., don't throw - these are transient

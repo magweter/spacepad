@@ -9,7 +9,6 @@ class AppTheme {
   static const Color oxford = Color(0xFF14213D);
   static const Color orange = Color(0xFFFCA311);
   static const Color platinum = Color(0xFFE5E5E5);
-  static const Color white = Color(0xFFFFFFFF);
 
   static ThemeData get data {
     return ThemeData(

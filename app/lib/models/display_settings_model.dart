@@ -13,6 +13,8 @@ class DisplaySettingsModel {
   bool showMeetingTitle;
   String? logoUrl;
   String? backgroundImageUrl;
+  /// 'classic' (the original look) or 'glass'.
+  String theme;
   String fontFamily;
   String cancelPermission;
   String borderThickness;
@@ -25,6 +27,14 @@ class DisplaySettingsModel {
   bool extendEnabled;
   bool showOrganizer;
   bool showMeetingLocation;
+  String fontSizeRoomName;
+  String fontSizeClock;
+  String fontSizeTitle;
+  String fontSizeDetails;
+  String fontSizeButtons;
+  String fontSizeToolbar;
+  String fontSizeCalendar;
+  bool ledEnabled;
 
   DisplaySettingsModel({
     required this.checkInEnabled,
@@ -41,6 +51,7 @@ class DisplaySettingsModel {
     required this.showMeetingTitle,
     this.logoUrl,
     this.backgroundImageUrl,
+    this.theme = 'classic',
     required this.fontFamily,
     this.cancelPermission = 'all',
     this.borderThickness = 'medium',
@@ -53,6 +64,14 @@ class DisplaySettingsModel {
     this.extendEnabled = false,
     this.showOrganizer = false,
     this.showMeetingLocation = false,
+    this.fontSizeRoomName = 'normal',
+    this.fontSizeClock = 'normal',
+    this.fontSizeTitle = 'normal',
+    this.fontSizeDetails = 'normal',
+    this.fontSizeButtons = 'normal',
+    this.fontSizeToolbar = 'normal',
+    this.fontSizeCalendar = 'normal',
+    this.ledEnabled = false,
   });
 
   factory DisplaySettingsModel.fromJson(Map data) {
@@ -71,6 +90,8 @@ class DisplaySettingsModel {
       showMeetingTitle: data['show_meeting_title'] ?? true,
       logoUrl: data['logo_url'],
       backgroundImageUrl: data['background_image_url'],
+      // Classic against a backend that predates themes, the look every display had until then.
+      theme: data['theme'] ?? 'classic',
       fontFamily: data['font_family'] ?? 'Inter',
       cancelPermission: data['cancel_permission'] ?? 'all',
       borderThickness: data['border_thickness'] ?? 'medium',
@@ -85,6 +106,15 @@ class DisplaySettingsModel {
       // Defaults to false, the same as the setting itself: a tablet talking to a backend
       // that predates it leaves the location line out rather than printing it forever.
       showMeetingLocation: data['show_meeting_location'] ?? false,
+      fontSizeRoomName: data['font_size_room_name'] ?? 'normal',
+      fontSizeClock: data['font_size_clock'] ?? 'normal',
+      fontSizeTitle: data['font_size_title'] ?? 'normal',
+      fontSizeDetails: data['font_size_details'] ?? 'normal',
+      fontSizeButtons: data['font_size_buttons'] ?? 'normal',
+      fontSizeToolbar: data['font_size_toolbar'] ?? 'normal',
+      fontSizeCalendar: data['font_size_calendar'] ?? 'normal',
+      // Off unless the portal says so: a tablet must never probe a port nobody asked it to.
+      ledEnabled: data['led_enabled'] ?? false,
     );
   }
 
@@ -104,6 +134,7 @@ class DisplaySettingsModel {
       'show_meeting_title': showMeetingTitle,
       'logo_url': logoUrl,
       'background_image_url': backgroundImageUrl,
+      'theme': theme,
       'font_family': fontFamily,
       'cancel_permission': cancelPermission,
       'border_thickness': borderThickness,
@@ -116,6 +147,14 @@ class DisplaySettingsModel {
       'extend_enabled': extendEnabled,
       'show_organizer': showOrganizer,
       'show_meeting_location': showMeetingLocation,
+      'font_size_room_name': fontSizeRoomName,
+      'font_size_clock': fontSizeClock,
+      'font_size_title': fontSizeTitle,
+      'font_size_details': fontSizeDetails,
+      'font_size_buttons': fontSizeButtons,
+      'font_size_toolbar': fontSizeToolbar,
+      'font_size_calendar': fontSizeCalendar,
+      'led_enabled': ledEnabled,
     };
   }
 } 

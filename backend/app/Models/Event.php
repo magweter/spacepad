@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Event extends Model
 {
-    use HasUlid, HasFactory;
+    use HasFactory, HasUlid;
 
     protected $fillable = [
         'display_id',
@@ -77,22 +77,14 @@ class Event extends Model
     }
 
     /**
-     * Check if event is currently active
+     * Whether this event fills whole days rather than a time range.
+     *
+     * Only events read from a calendar provider can be all-day, and those are never stored: the
+     * flag lives on the transient model getAllEvents() builds, not in a column.
      */
-    public function isActive(): bool
+    public function isAllDay(): bool
     {
-        $now = now();
-        return $this->start <= $now && $this->end > $now;
-    }
-
-    /**
-     * Check if event is upcoming (starts within next hour)
-     */
-    public function isUpcoming(): bool
-    {
-        $now = now();
-        $nextHour = $now->copy()->addHour();
-        return $this->start > $now && $this->start <= $nextHour;
+        return (bool) ($this->attributes['is_all_day'] ?? false);
     }
 
     /**
@@ -106,20 +98,18 @@ class Event extends Model
     }
 
     /**
-     * Get unique identifier for external events
-     */
-    public function getUniqueKey(): string
-    {
-        return $this->external_id ?? $this->id;
-    }
-
-    /**
      * Should the app require check-in for this event?
      */
     public function checkInRequired(): bool
     {
         // Never require check-in for any tablet booking
         if ($this->isTabletBooking()) {
+            return false;
+        }
+
+        // An all-day event has no moment anyone walks in: asking for a check-in at midnight would
+        // only ever release the room before the day starts.
+        if ($this->isAllDay()) {
             return false;
         }
 

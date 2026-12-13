@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\API;
 
 use App\Enums\DisplayStatus;
+use App\Exceptions\BookingConflict;
+use App\Exceptions\CalendarUnavailable;
 use App\Http\Requests\API\BookEventRequest;
 use App\Http\Resources\API\DisplayDataResource;
 use App\Http\Resources\API\DisplayResource;
@@ -75,7 +77,7 @@ class DisplayController extends ApiController
 
         $permission = $this->displayService->validateDisplayPermission($displayId, $device->id);
         if (! $permission->permitted) {
-            return $this->error(message: $permission->message, code: $permission->code);
+            return $this->permissionError($permission);
         }
 
         if ($request->query('date')) {
@@ -94,6 +96,8 @@ class DisplayController extends ApiController
             );
 
             return $this->success(data: EventResource::collection($events));
+        } catch (CalendarUnavailable) {
+            return $this->calendarUnavailable(Display::find($displayId));
         } catch (\Exception $e) {
             report($e);
 
@@ -116,7 +120,7 @@ class DisplayController extends ApiController
                 'ip' => request()->ip(),
             ]);
 
-            return $this->error(message: $permission->message, code: $permission->code);
+            return $this->permissionError($permission);
         }
 
         $startTime = microtime(true);
@@ -156,6 +160,10 @@ class DisplayController extends ApiController
             'day_end' => $day->end->toIso8601String(),
         ]);
 
+        if ($exception instanceof CalendarUnavailable) {
+            return $this->calendarUnavailable($display);
+        }
+
         if ($exception !== null) {
             logger()->warning('Display data fetch failed', [
                 'display_id' => $displayId,
@@ -182,7 +190,7 @@ class DisplayController extends ApiController
 
         $permission = $this->displayService->validateDisplayPermission($displayId, $device->id, ['pro' => true, 'booking' => true]);
         if (! $permission->permitted) {
-            return $this->error(message: $permission->message, code: $permission->code);
+            return $this->permissionError($permission);
         }
 
         try {
@@ -224,6 +232,16 @@ class DisplayController extends ApiController
             ]);
 
             return $this->success(data: new EventResource($event), code: 201);
+        } catch (BookingConflict) {
+            logger()->info('Room booking refused: the slot is taken', [
+                'device_id' => $device->id,
+                'display_id' => $displayId,
+            ]);
+
+            return $this->error(message: 'Room could not be booked. There may be conflicting events during this time period. Please try a different time or duration.', code: 409);
+        } catch (CalendarUnavailable) {
+            // Booking blind could double-book the room, so it is refused, and the tablet says why.
+            return $this->calendarUnavailable(Display::find($displayId));
         } catch (\Exception $e) {
             logger()->error('Room booking failed', [
                 'user_id' => $device->user_id,
@@ -253,7 +271,7 @@ class DisplayController extends ApiController
 
         $permission = $this->displayService->validateDisplayPermission($displayId, $device->id, ['pro' => true]);
         if (! $permission->permitted) {
-            return $this->error(message: $permission->message, code: $permission->code);
+            return $this->permissionError($permission);
         }
 
         try {
@@ -302,7 +320,7 @@ class DisplayController extends ApiController
 
         $permission = $this->displayService->validateDisplayPermission($displayId, $device->id, ['pro' => true]);
         if (! $permission->permitted) {
-            return $this->error(message: $permission->message, code: $permission->code);
+            return $this->permissionError($permission);
         }
 
         try {
@@ -351,7 +369,7 @@ class DisplayController extends ApiController
 
         $permission = $this->displayService->validateDisplayPermission($displayId, $device->id, ['pro' => true]);
         if (! $permission->permitted) {
-            return $this->error(message: $permission->message, code: $permission->code);
+            return $this->permissionError($permission);
         }
 
         $request->validate(['new_end' => 'required|date']);

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\DisplayStatus;
 use App\Enums\EventStatus;
+use App\Exceptions\CalendarUnavailable;
 use App\Models\Board;
 use App\Models\Display;
 use App\Models\Event;
@@ -11,6 +12,7 @@ use App\Models\User;
 use App\Models\Workspace;
 use App\Services\EventService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
 
 uses(RefreshDatabase::class);
 
@@ -45,7 +47,8 @@ test('user can create a board', function () {
             'show_meeting_title' => true,
         ]);
 
-    $response->assertRedirect();
+    $board = Board::where('name', 'Test Board')->firstOrFail();
+    $response->assertRedirect(route('boards.edit', $board));
     $this->assertDatabaseHas('boards', [
         'name' => 'Test Board',
         'workspace_id' => $this->workspace->id,
@@ -59,11 +62,12 @@ test('user can view boards list', function () {
         'user_id' => $this->user->id,
     ]);
 
-    $response = $this->actingAs($this->user)
-        ->get(route('dashboard').'?tab=boards');
-
-    $response->assertStatus(200);
-    $response->assertSee('Boards');
+    $this->actingAs($this->user)
+        ->get(route('boards.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Boards/Index')
+            ->has('boards', 3));
 });
 
 test('user can view a board', function () {
@@ -102,7 +106,7 @@ test('user can update a board', function () {
             'show_meeting_title' => true,
         ]);
 
-    $response->assertRedirect();
+    $response->assertRedirect(route('boards.edit', $board));
     $this->assertDatabaseHas('boards', [
         'id' => $board->id,
         'name' => 'Updated Board Name',
@@ -119,7 +123,7 @@ test('user can delete a board', function () {
     $response = $this->actingAs($this->user)
         ->delete(route('boards.destroy', $board));
 
-    $response->assertRedirect();
+    $response->assertRedirect(route('boards.index'));
     $this->assertDatabaseMissing('boards', [
         'id' => $board->id,
     ]);
@@ -391,7 +395,7 @@ test('board edit form renders the category editor with the stored layout', funct
     $display = Display::factory()->create([
         'workspace_id' => $this->workspace->id,
         'status' => DisplayStatus::ACTIVE,
-        'name' => 'Zaal 1',
+        'name' => 'Zaal 1', 'display_name' => 'Zaal 1',
     ]);
 
     $board = Board::factory()->create([
@@ -402,19 +406,25 @@ test('board edit form renders the category editor with the stored layout', funct
         ],
     ]);
 
-    $response = $this->actingAs($this->user)->get(route('boards.edit', $board));
-
-    $response->assertStatus(200);
-    $response->assertSee('Room Categories');
-    $response->assertSee('Verdieping 1');
-    $response->assertSee('boardCategories()', false);
+    $this->actingAs($this->user)->get(route('boards.edit', $board))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Boards/Index')
+            ->where('creating', false)
+            ->where('board.id', $board->id)
+            ->where('board.categories.0.name', 'Verdieping 1')
+            ->where('board.categories.0.display_ids', [$display->id])
+            ->where('displays.0.name', 'Zaal 1'));
 });
 
 test('board create form renders the category editor', function () {
-    $response = $this->actingAs($this->user)->get(route('boards.create'));
-
-    $response->assertStatus(200);
-    $response->assertSee('Room Categories');
+    $this->actingAs($this->user)->get(route('boards.create'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Boards/Index')
+            ->where('creating', true)
+            ->where('board', null)
+            ->where('workspaceId', $this->workspace->id));
 });
 
 test('table view renders all category groups in one table so the columns line up', function () {
@@ -449,4 +459,68 @@ test('table view renders all category groups in one table so the columns line up
     expect(substr_count($html, '<tbody'))->toBe(3);
     // Each group still repeats the header row.
     expect(substr_count($html, '>'.__('boards.room', [], 'en').'</th>'))->toBe(3);
+});
+
+test('board shows an all-day event as all day instead of a time range', function () {
+    $display = Display::factory()->create([
+        'user_id' => $this->user->id,
+        'workspace_id' => $this->workspace->id,
+        'status' => DisplayStatus::ACTIVE,
+    ]);
+
+    $event = new Event;
+    $event->id = 'evt-all-day';
+    $event->display_id = $display->id;
+    $event->user_id = $display->user_id;
+    $event->external_id = 'external-all-day';
+    $event->status = EventStatus::CONFIRMED;
+    $event->summary = 'Training day';
+    $event->start = now()->startOfDay();
+    $event->end = now()->addDay()->startOfDay();
+    $event->is_all_day = true;
+
+    $eventService = \Mockery::mock(EventService::class);
+    $eventService->shouldReceive('getEventsForDisplay')->andReturn(collect([$event]));
+    app()->instance(EventService::class, $eventService);
+
+    foreach (['grid', 'card', 'table'] as $viewMode) {
+        $board = Board::factory()->create([
+            'workspace_id' => $this->workspace->id,
+            'user_id' => $this->user->id,
+            'show_all_displays' => true,
+            'view_mode' => $viewMode,
+            'language' => 'en',
+        ]);
+
+        $this->actingAs($this->user)->get(route('boards.show', $board))
+            ->assertOk()
+            ->assertSee('Training day')
+            ->assertSee('All day')
+            ->assertDontSee('data-end="'.$event->end->toIso8601String().'"', false);
+    }
+});
+
+test('board shows a room whose calendar cannot be read as unknown, not as an error', function () {
+    Display::factory()->create([
+        'user_id' => $this->user->id,
+        'workspace_id' => $this->workspace->id,
+        'status' => DisplayStatus::ACTIVE,
+    ]);
+
+    $events = \Mockery::mock(EventService::class);
+    $events->shouldReceive('getEventsForDisplay')->andThrow(CalendarUnavailable::because(new \Exception('invalid_grant')));
+    app()->instance(EventService::class, $events);
+
+    $board = Board::factory()->create([
+        'workspace_id' => $this->workspace->id,
+        'user_id' => $this->user->id,
+        'show_all_displays' => true,
+        'view_mode' => 'grid',
+        'language' => 'en',
+    ]);
+
+    $this->actingAs($this->user)->get(route('boards.show', $board))
+        ->assertStatus(200)
+        ->assertSee('Unknown')
+        ->assertDontSee('>Error<', false);
 });

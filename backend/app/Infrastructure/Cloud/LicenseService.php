@@ -29,30 +29,12 @@ class LicenseService
 
         /** @var Response $response */
         $response = Http::withToken($apiKey)
-            ->withUserAgent('LemonSqueezy\Laravel/' . static::VERSION)
+            ->withUserAgent('LemonSqueezy\Laravel/'.static::VERSION)
             ->accept('application/vnd.api+json')
             ->contentType('application/vnd.api+json')
-            ->$method(static::API . "/{$uri}", $payload);
+            ->$method(static::API."/{$uri}", $payload);
 
         return $response;
-    }
-
-    /**
-     * @throws LemonSqueezyApiError
-     * @throws LicenseKeyNotFound|MalformedDataError
-     */
-    public static function getLicenseKey(string $id): array
-    {
-        $response = static::api('GET', "license-keys/$id");
-        if ($response->notFound()) {
-            throw new LicenseKeyNotFound();
-        }
-
-        if ($response->failed()) {
-            throw new LemonSqueezyApiError($response['error'], (int) $response['error']);
-        }
-
-        return $response->json();
     }
 
     /**
@@ -63,7 +45,7 @@ class LicenseService
     {
         $response = static::api('POST', 'licenses/activate', $payload);
         if ($response->notFound()) {
-            throw new LicenseKeyNotFound();
+            throw new LicenseKeyNotFound;
         }
 
         if ($response->failed()) {

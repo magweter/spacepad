@@ -1,5 +1,7 @@
 <?php
 
+use Tests\TestCase;
+
 /*
 |--------------------------------------------------------------------------
 | Test Case
@@ -11,7 +13,7 @@
 |
 */
 
-pest()->extend(Tests\TestCase::class)
+pest()->extend(TestCase::class)
     ->in('Feature', 'Unit');
 
 /*
@@ -44,3 +46,4 @@ function something()
 {
     // ..
 }
+require_once __DIR__.'/Support/E2E/helpers.php';

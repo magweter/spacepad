@@ -56,7 +56,7 @@ return [
         'client_secret' => env('AZURE_AD_CLIENT_SECRET'),
         'redirect' => env('AZURE_AD_REDIRECT_URI', 'https://'.env('DOMAIN').'/outlook-accounts/callback'),
         'tenant_id' => env('AZURE_AD_TENANT_ID', 'common'),
-        'webhook_url' => env('OUTLOOK_WEBHOOK_URL', 'https://'.env('DOMAIN').'/api/webhook/outlook')
+        'webhook_url' => env('OUTLOOK_WEBHOOK_URL', 'https://'.env('DOMAIN').'/api/webhook/outlook'),
     ],
 
     'microsoft' => [
@@ -64,7 +64,7 @@ return [
         'client_id' => env('MICROSOFT_CLIENT_ID', env('AZURE_AD_CLIENT_ID')),
         'client_secret' => env('MICROSOFT_CLIENT_SECRET', env('AZURE_AD_CLIENT_SECRET')),
         'redirect' => env('MICROSOFT_REDIRECT_URI', 'https://'.env('DOMAIN').'/auth/microsoft/callback'),
-        'proxy' => env('PROXY')  // Optional, will be used for all requests
+        'proxy' => env('PROXY'),  // Optional, will be used for all requests
     ],
 
     'caldav' => [
@@ -76,8 +76,14 @@ return [
         'cache_enabled' => env('EVENTS_CACHE_ENABLED', true),
     ],
 
-    'clarity' => [
-        'tag_code' => env('CLARITY_TAG_CODE'),
+    // Umami web analytics, cloud only, independent of GTM. See App\Services\Analytics\Umami.
+    // website_id: the site shared with spacepad.io (acquisition funnel, milestones).
+    // app_website_id: optional second site for product usage inside the portal.
+    'umami' => [
+        'enabled' => env('UMAMI_ENABLED', true),
+        'script_url' => env('UMAMI_SCRIPT_URL'),
+        'website_id' => env('UMAMI_WEBSITE_ID'),
+        'app_website_id' => env('UMAMI_APP_WEBSITE_ID'),
     ],
 
     'google_conversion' => [

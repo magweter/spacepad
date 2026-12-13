@@ -6,6 +6,7 @@ import 'package:http/http.dart';
 import 'package:get/get.dart' as GetX;
 
 import 'package:http/http.dart' as http;
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:spacepad/exceptions/api_exception.dart';
 import 'package:spacepad/services/auth_service.dart';
 
@@ -21,6 +22,19 @@ class ApiService {
   /// then leave requests hanging far longer than the poll interval, and every one of them
   /// completes the instant the server comes back — the whole fleet at once.
   static const Duration _requestTimeout = Duration(seconds: 15);
+
+  /// This app's version as in pubspec (1.6.6+22), sent on every request so the portal can show
+  /// which version a tablet runs. Read once at startup by [loadAppVersion].
+  static String? _appVersion;
+
+  static Future<void> loadAppVersion() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      _appVersion = info.buildNumber.isEmpty ? info.version : '${info.version}+${info.buildNumber}';
+    } catch (_) {
+      _appVersion = null;
+    }
+  }
 
   static Future<bool> setBaseUrl(String apiUrl) async {
     var sharedPrefs = await SharedPreferences.getInstance();
@@ -147,6 +161,7 @@ class ApiService {
       // the payload. Sent on every request so each endpoint can answer for the right day.
       'X-Local-Date' : _localDate(now),
       'X-Utc-Offset' : now.timeZoneOffset.inMinutes.toString(),
+      if (_appVersion != null) 'X-App-Version' : _appVersion!,
     };
 
     if (AuthService.instance.getAuthToken() != null) {

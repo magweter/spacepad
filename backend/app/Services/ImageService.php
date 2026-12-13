@@ -26,20 +26,6 @@ class ImageService
     ];
 
     /**
-     * Get all available default backgrounds
-     */
-    public function getDefaultBackgrounds(): array
-    {
-        return array_map(function ($path, $key) {
-            return [
-                'key' => $key,
-                'url' => asset($path),
-                'path' => $path,
-            ];
-        }, self::DEFAULT_BACKGROUNDS, array_keys(self::DEFAULT_BACKGROUNDS));
-    }
-
-    /**
      * Get the logo URL for a display
      */
     public function getLogoUrl(Display $display): ?string
@@ -126,7 +112,7 @@ class ImageService
             if ($imagePath && isset(self::DEFAULT_BACKGROUNDS[$imagePath])) {
                 $publicPath = public_path(self::DEFAULT_BACKGROUNDS[$imagePath]);
                 if (file_exists($publicPath)) {
-                    return response()->file($publicPath);
+                    return $this->fileResponse($publicPath);
                 }
             }
         } elseif ($type === 'advertisement') {
@@ -139,7 +125,7 @@ class ImageService
             abort(404, 'Image not found');
         }
 
-        return response()->file(Storage::disk('public')->path($imagePath));
+        return $this->fileResponse(Storage::disk('public')->path($imagePath));
     }
 
     /**
@@ -148,7 +134,7 @@ class ImageService
     public function storeLogoFile($file, Display $display): ?string
     {
         try {
-            $filename = 'logo_'.$display->id.'_'.time().'.'.$file->getClientOriginalExtension();
+            $filename = 'logo_'.$display->id.'_'.time().'.'.$this->storedExtension($file);
             $path = $file->storeAs('displays/logos', $filename, 'public');
 
             return $path;
@@ -163,7 +149,7 @@ class ImageService
     public function storeBackgroundImageFile($file, Display $display): ?string
     {
         try {
-            $filename = 'background_'.$display->id.'_'.time().'.'.$file->getClientOriginalExtension();
+            $filename = 'background_'.$display->id.'_'.time().'.'.$this->storedExtension($file);
             $path = $file->storeAs('displays/backgrounds', $filename, 'public');
 
             return $path;
@@ -178,7 +164,7 @@ class ImageService
     public function storeAdvertisementFile($file, Display $display): ?string
     {
         try {
-            $filename = 'advertisement_'.$display->id.'_'.time().'.'.$file->getClientOriginalExtension();
+            $filename = 'advertisement_'.$display->id.'_'.time().'.'.$this->storedExtension($file);
             $path = $file->storeAs('displays/advertisements', $filename, 'public');
 
             return $path;
@@ -251,9 +237,43 @@ class ImageService
         }
 
         try {
-            $filename = $type.'_'.$profile->id.'_'.time().'.'.$file->getClientOriginalExtension();
+            $filename = $type.'_'.$profile->id.'_'.time().'.'.$this->storedExtension($file);
 
             return $file->storeAs($folder, $filename, 'public');
+        } catch (\Exception $e) {
+            report($e);
+
+            return null;
+        }
+    }
+
+    /**
+     * Copy a display's image into a new profile, so the profile owns its own file: removing the
+     * image from the display later must not take it away from the profile, and the other way round.
+     * A bundled default background is a key, not a file, and is returned as it is.
+     */
+    public function copyImageToProfile(string $path, DisplayProfile $profile, string $type): ?string
+    {
+        if (isset(self::DEFAULT_BACKGROUNDS[$path])) {
+            return $path;
+        }
+
+        $folder = match ($type) {
+            'logo' => 'profiles/logos',
+            'background' => 'profiles/backgrounds',
+            'advertisement' => 'profiles/advertisements',
+            default => null,
+        };
+
+        if ($folder === null || ! Storage::disk('public')->exists($path)) {
+            return null;
+        }
+
+        $extension = pathinfo($path, PATHINFO_EXTENSION) ?: 'png';
+        $target = $folder.'/'.$type.'_'.$profile->id.'_'.time().'.'.$extension;
+
+        try {
+            return Storage::disk('public')->copy($path, $target) ? $target : null;
         } catch (\Exception $e) {
             report($e);
 
@@ -294,7 +314,7 @@ class ImageService
         if ($path && isset(self::DEFAULT_BACKGROUNDS[$path])) {
             $publicPath = public_path(self::DEFAULT_BACKGROUNDS[$path]);
             if (file_exists($publicPath)) {
-                return response()->file($publicPath);
+                return $this->fileResponse($publicPath);
             }
         }
 
@@ -302,22 +322,7 @@ class ImageService
             abort(404, 'Image not found');
         }
 
-        return response()->file(Storage::disk('public')->path($path));
-    }
-
-    /**
-     * Get the logo URL for a board
-     */
-    public function getBoardLogoUrl(Board $board): ?string
-    {
-        if (! $board->logo) {
-            return null;
-        }
-
-        // Add version parameter based on when logo was last updated
-        $version = $board->updated_at->timestamp;
-
-        return url('boards/'.$board->id.'/images/logo').'?v='.$version;
+        return $this->fileResponse(Storage::disk('public')->path($path));
     }
 
     /**
@@ -326,7 +331,7 @@ class ImageService
     public function storeBoardLogoFile($file, Board $board): ?string
     {
         try {
-            $filename = 'logo_'.$board->id.'_'.time().'.'.$file->getClientOriginalExtension();
+            $filename = 'logo_'.$board->id.'_'.time().'.'.$this->storedExtension($file);
             $path = $file->storeAs('boards/logos', $filename, 'public');
 
             return $path;
@@ -354,6 +359,28 @@ class ImageService
             abort(404, 'Logo not found');
         }
 
-        return response()->file(Storage::disk('public')->path($board->logo));
+        return $this->fileResponse(Storage::disk('public')->path($board->logo));
+    }
+
+    /**
+     * The extension to store an upload under. Taken from the detected content type, never from
+     * the name the client sent: with a linked public/storage the web server types by
+     * extension, and a PNG called logo.html would come back as a page.
+     */
+    private function storedExtension($file): string
+    {
+        return $file->extension() ?: 'bin';
+    }
+
+    /**
+     * Serve an uploaded file so that it can only ever be a picture on our origin: no script
+     * runs in a sandboxed document, and the browser does not get to guess at the type.
+     */
+    private function fileResponse(string $path)
+    {
+        return response()->file($path, [
+            'Content-Security-Policy' => 'sandbox',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 }

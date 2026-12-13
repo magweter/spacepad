@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:spacepad/components/frosted_panel.dart';
+import 'package:spacepad/components/glass_theme.dart';
 import 'package:spacepad/date_format_helper.dart';
 import 'package:spacepad/services/font_service.dart';
 import 'package:tailwind_components/tailwind_components.dart';
@@ -36,10 +37,37 @@ class MeetingMetaRow extends StatelessWidget {
     required this.isPortrait,
   });
 
-  /// Same scale as the rest of the dashboard, see DashboardPage._sp.
-  double _sp(BuildContext context, double size) {
+  /// Same scale as the rest of the dashboard, see DashboardPage._sp, times the text size step
+  /// chosen for the meeting details.
+  double _sp(BuildContext context, double size) => _scaled(context, controller, size);
+
+  static double _scaled(BuildContext context, dynamic controller, double size) {
     final s = MediaQuery.of(context).size.shortestSide;
-    return (size * (s / 750).clamp(0.5, 1.3)).roundToDouble();
+    final double step = controller.detailsScale;
+    return (size * (s / 750).clamp(0.5, 1.3) * step).roundToDouble();
+  }
+
+  /// The line under the room status, such as "Until the end of the day". The paused and status
+  /// unknown screens set their explanation in it too, so every screen reads the same way.
+  ///
+  /// Set like the line under the room name, see [onScreen].
+  static TextStyle subtitleStyle(BuildContext context, dynamic controller) {
+    final style = FontService.instance.getTextStyle(
+      fontFamily: controller.currentFontFamily.value,
+      fontSize: _scaled(context, controller, 30),
+      fontWeight: FontWeight.w400,
+      color: TWColors.gray_400,
+    );
+    return onScreen(style, controller);
+  }
+
+  /// Secondary text straight on the screen. The glass theme sets it lighter with a soft shadow
+  /// so it reads on a background photo; classic keeps it flat grey.
+  static TextStyle onScreen(TextStyle style, dynamic controller) {
+    if (controller.isGlassTheme == true) {
+      return style.copyWith(color: GlassTokens.textOnPhoto, shadows: GlassTokens.photoShadow);
+    }
+    return style.copyWith(color: TWColors.gray_400);
   }
 
   /// The organiser, unless showing it adds nothing.
@@ -68,7 +96,7 @@ class MeetingMetaRow extends StatelessWidget {
   Widget _subtitle(String subtitle, TextStyle style) {
     return Text(
       subtitle,
-      style: style.copyWith(color: TWColors.gray_400),
+      style: onScreen(style, controller),
       softWrap: true,
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
@@ -113,30 +141,31 @@ class MeetingMetaRow extends StatelessWidget {
         isPhone ? 5 : 8,
       );
 
-      final chips = SpaceRow(
-        spaceBetween: isPhone ? 10 : 16,
+      // A Wrap, not a row: at a large text size beside a panel the chips no longer fit side by
+      // side, and a chip that does not fit moves to the next line instead of running off the
+      // screen. A name longer than the whole line still shortens itself inside its chip.
+      final chips = Wrap(
+        spacing: isPhone ? 10 : 16,
+        runSpacing: isPhone ? 6 : _sp(context, 10),
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           if (times != null) FrostedPanel(
             borderRadius: cornerRadius,
             blurIntensity: 18,
             padding: chipPadding,
             child: Text(
-              'meeting_info_title'.trParams({
-                'start': formatTime(context, times['start'] ?? DateTime.now()),
-                'end': formatTime(context, times['end'] ?? DateTime.now()),
-              }),
+              (controller.currentEvent?.isAllDay ?? false)
+                  ? 'all_day'.tr
+                  : 'meeting_info_title'.trParams({
+                      'start': formatTime(context, times['start'] ?? DateTime.now()),
+                      'end': formatTime(context, times['end'] ?? DateTime.now()),
+                    }),
               style: chipStyle,
             ),
           ),
           // A chip of its own rather than a separator on the line: it is the same kind of
           // fact as the time, so it gets the same chip, the same size and the same white.
-          //
-          // Three shares of the leftover space against one for the remaining time. Both
-          // sat on flex 1 before, which capped the name at half the row and clipped names
-          // that had room to spare, while "36 min left" left its own half half-empty.
-          if (organizer != null) Flexible(
-            flex: 3,
-            child: FrostedPanel(
+          if (organizer != null) FrostedPanel(
               borderRadius: cornerRadius,
               blurIntensity: 18,
               padding: chipPadding,
@@ -160,11 +189,8 @@ class MeetingMetaRow extends StatelessWidget {
                   ),
                 ],
               ),
-            ),
           ),
-          if (!stackSubtitle && subtitle.isNotEmpty) Flexible(
-            child: _subtitle(subtitle, subtitleStyle),
-          ),
+          if (!stackSubtitle && subtitle.isNotEmpty) _subtitle(subtitle, subtitleStyle),
         ],
       );
 

@@ -6,10 +6,12 @@ use App\Models\Board;
 use App\Models\Display;
 use App\Models\Event as EventModel;
 use App\Models\PersonalAccessToken;
+use App\Models\Workspace;
 use App\Observers\BoardObserver;
 use App\Observers\DisplayObserver;
 use App\Observers\EventObserver;
-use App\Services\AdminStatsService;
+use App\Observers\WorkspaceObserver;
+use Illuminate\Auth\Events\Authenticated;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Foundation\Events\DiagnosingHealth;
 use Illuminate\Http\Request;
@@ -17,12 +19,14 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
-use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Sanctum\Sanctum;
 use LemonSqueezy\Laravel\LemonSqueezy;
+use Sentry\State\Scope;
 use SocialiteProviders\Manager\SocialiteWasCalled;
 use SocialiteProviders\Microsoft\Provider;
+
+use function Sentry\configureScope;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -44,6 +48,22 @@ class AppServiceProvider extends ServiceProvider
     {
         Sanctum::usePersonalAccessTokenModel(PersonalAccessToken::class);
 
+        // Tie errors to the signed-in user by id only (no e-mail or IP), so Sentry can tell
+        // one person hitting several errors apart from several people hitting one.
+        Event::listen(Authenticated::class, function (Authenticated $event) {
+            configureScope(fn (Scope $scope) => $scope->setUser(['id' => (string) $event->user->getAuthIdentifier()]));
+        });
+
+        // Calendar webhooks, per sending IP. Microsoft checks a new subscription by calling
+        // the webhook with a validationToken and fails the subscription ("NotificationURL is
+        // invalid") if that call does not answer in time. Those checks come from the same IPs
+        // as the notifications, so they must never be throttled.
+        RateLimiter::for('webhooks', function (Request $request) {
+            return $request->has('validationToken')
+                ? Limit::none()
+                : Limit::perMinute(300)->by($request->ip());
+        });
+
         RateLimiter::for('public_tokens', function (Request $request) {
             return Limit::perMinute(60)->by($request->ip());
         });
@@ -64,10 +84,29 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(5)->by($request->ip());
         });
 
-        // Every admin screen shows the same tiles, so they are filled here rather than by
-        // each admin controller remembering to pass them.
-        View::composer('components.admin.stats', function ($view) {
-            $view->with('stats', app(AdminStatsService::class)->figures());
+        // The magic link package registers this limiter too, but without a key, which makes
+        // its limit global: ten bad links from anywhere would lock everyone out. Per IP here.
+        RateLimiter::for('magiclink', function (Request $request) {
+            return Limit::perMinute(10)->by($request->ip());
+        });
+
+        // Device pairing takes a six digit code that lives for thirty minutes. Ten tries a
+        // minute is generous for a person typing on a tablet and hopeless for a script
+        // walking the code space.
+        RateLimiter::for('device_pairing', function (Request $request) {
+            return Limit::perMinute(10)->by($request->ip());
+        });
+
+        // The portal's timeline reads every room's calendar live for another day and changes
+        // meetings at the provider. The tablets share those Graph and Google quotas, so bound it
+        // per person and per workspace. Switching days by hand stays far below these numbers.
+        RateLimiter::for('portal_schedule', function (Request $request) {
+            $user = $request->user();
+
+            return [
+                Limit::perMinute(30)->by('schedule:user:'.($user?->id ?: $request->ip())),
+                Limit::perMinute(120)->by('schedule:workspace:'.($user?->getSelectedWorkspace()?->id ?: $request->ip())),
+            ];
         });
 
         EventModel::observe(EventObserver::class);
@@ -75,6 +114,7 @@ class AppServiceProvider extends ServiceProvider
         // Billable usage is a column on the workspace, not a count. These two keep it true.
         Display::observe(DisplayObserver::class);
         Board::observe(BoardObserver::class);
+        Workspace::observe(WorkspaceObserver::class);
 
         Event::listen(DiagnosingHealth::class, function () {
             DB::connection()->getPdo();

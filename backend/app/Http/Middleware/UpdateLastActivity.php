@@ -2,9 +2,10 @@
 
 namespace App\Http\Middleware;
 
-use Closure;
 use App\Models\Device;
 use App\Models\User;
+use App\Support\TabletAppVersion;
+use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -13,7 +14,7 @@ class UpdateLastActivity
     /**
      * Handle an incoming request.
      *
-     * @param  \Closure(\Illuminate\Http\Request): (\Symfony\Component\HttpFoundation\Response)  $next
+     * @param  Closure(Request): (Response)  $next
      */
     public function handle(Request $request, Closure $next): Response
     {
@@ -21,6 +22,11 @@ class UpdateLastActivity
             /** @var Device|User $user */
             $user = auth()->user();
             $user->updateLastActivity();
+
+            // Tablets send their app version on every request; it is only written when it changed.
+            if ($user instanceof Device) {
+                TabletAppVersion::record($user, $request);
+            }
         }
 
         return $next($request);

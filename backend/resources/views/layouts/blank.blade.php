@@ -4,7 +4,6 @@
         <meta charset="utf-8"/>
         <meta name="viewport" content="width=device-width, initial-scale=1"/>
         <meta name="csrf-token" content="{{ csrf_token() }}">
-        <meta name="htmx-config" content='{"selfRequestsOnly": false}' />
 
         <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
         <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
@@ -22,19 +21,16 @@
         {{-- Acquisition funnel only, see App\Services\FunnelTracking: a board reloads on a
              wall all day and would otherwise outweigh every real visitor. --}}
         @includeWhen(\App\Services\FunnelTracking::shouldRenderScripts(), 'googletagmanager::head')
+        {{-- Umami: config for resources/js/analytics.js, null where nothing may be tracked. --}}
+        <script>window.spacepadAnalytics = @json(\App\Services\Analytics\Umami::clientConfig());</script>
 
         @vite(['resources/css/app.css', 'resources/js/app.js'])
 
-        {!! RecaptchaV3::initJs() !!}
-
         @stack('styles')
-        @lemonJS
-        @includeWhen(config('services.clarity.tag_code'), 'components.scripts.clarity')
         @include('components.scripts.faro')
     </head>
     <body class="h-full @yield('body-classes')">
         @includeWhen(\App\Services\FunnelTracking::shouldRenderScripts(), 'googletagmanager::body')
-        @stack('modals')
         
         @include('components.impersonation-banner')
         
