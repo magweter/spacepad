@@ -652,13 +652,6 @@ class DisplaySettings
     }
 
     /**
-     * Whether the LED strips on the display housing follow the room state.
-     *
-     * Only Philips signage displays with SICP have such strips; on any
-     * other device the tablet quietly finds nothing listening and leaves it at that. Off by default
-     * so a tablet never pokes at a port nobody asked it to.
-     */
-    /**
      * Whether an all-day event marks the room as in use. On by default: on a room's calendar an
      * all-day event almost always means the room is taken for the day. Events marked "free" in the
      * calendar never block, whatever this says.
@@ -673,6 +666,13 @@ class DisplaySettings
         return self::setSetting($display, 'all_day_events_block', $blocking, 'boolean');
     }
 
+    /**
+     * Whether the LED strips on the display housing follow the room state.
+     *
+     * Philips signage displays (SICP) and Qbic TD-1050/TD-1060 panels have such strips; on any
+     * other device the tablet quietly finds nothing listening and leaves it at that. Off by default
+     * so a tablet never pokes at a port nobody asked it to.
+     */
     public static function isLedEnabled(Display $display): bool
     {
         return self::getSetting($display, 'led_enabled', false);
@@ -681,5 +681,19 @@ class DisplaySettings
     public static function setLedEnabled(Display $display, bool $enabled): bool
     {
         return self::setSetting($display, 'led_enabled', $enabled, 'boolean');
+    }
+
+    /**
+     * The password of the panel's local LED API, for Qbic panels. Null means the tablet uses the
+     * factory default.
+     */
+    public static function getLedPassword(Display $display): ?string
+    {
+        return self::getSetting($display, 'led_password');
+    }
+
+    public static function setLedPassword(Display $display, string $password): bool
+    {
+        return self::setSetting($display, 'led_password', $password, 'string');
     }
 }

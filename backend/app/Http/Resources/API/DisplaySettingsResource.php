@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\API;
 
+use App\Models\Device;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -62,8 +63,14 @@ class DisplaySettingsResource extends JsonResource
             // The location line of each meeting in the day schedule
             'show_meeting_location' => $this->getShowMeetingLocation(),
 
-            // LED strips on the display's housing (Philips SICP) follow the room state
+            // LED strips on the display's housing (Philips SICP, Qbic) follow the room state
             'led_enabled' => $this->isLedEnabled(),
+
+            // Only the tablet assigned to this display gets the password of its LED API
+            'led_password' => $this->when(
+                $request->user() instanceof Device && $request->user()->display_id === $this->id,
+                fn () => $this->getLedPassword(),
+            ),
         ];
     }
 }

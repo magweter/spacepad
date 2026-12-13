@@ -38,8 +38,13 @@ const timelineHelp = (value) => timelineOptions.find((o) => o.value === value)?.
         <SettingRow label="All-day events block the room" help="Turn off when the calendar holds all-day notes that are not bookings.">
             <Toggle v-model="form.all_day_events_block" label="All-day events block the room" />
         </SettingRow>
-        <SettingRow label="LED strips follow the room state" help="Philips signage displays with SICP only. No effect on other devices.">
+        <SettingRow label="LED strips follow the room state" help="Philips signage displays (SICP) and Qbic TD-1050 or TD-1060 panels. No effect on other devices.">
             <Toggle v-model="form.led_enabled" label="LED strips follow the room state" />
         </SettingRow>
+        <div v-if="form.led_enabled" class="pt-3">
+            <FieldRow label="Qbic password" for="led_password" help="The password of the panel's local API. Leave empty for the factory default." :error="form.errors.led_password">
+                <input id="led_password" v-model="form.led_password" type="password" maxlength="64" autocomplete="new-password" :class="inputClass">
+            </FieldRow>
+        </div>
     </div>
 </template>

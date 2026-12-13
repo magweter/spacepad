@@ -308,6 +308,7 @@ class DisplaySettingsController extends Controller
                 'show_meeting_location' => 'boolean',
                 'all_day_events_block' => 'boolean',
                 'led_enabled' => 'boolean',
+                'led_password' => 'nullable|string|max:64',
             ],
             DisplaySettingSections::TEXTS => [
                 'text_available' => 'nullable|string|max:64',
@@ -363,6 +364,13 @@ class DisplaySettingsController extends Controller
         $updated = $updated && DisplaySettings::setAllDayEventsBlocking($display, $request->boolean('all_day_events_block'));
         $updated = $updated && DisplaySettings::setLedEnabled($display, $request->boolean('led_enabled'));
         $updated = $updated && DisplaySettings::setBorderThickness($display, $request->input('border_thickness', 'medium'));
+
+        // Empty falls back to the profile's password and then to the panel's factory default.
+        if ($request->filled('led_password')) {
+            $updated = $updated && DisplaySettings::setLedPassword($display, $request->input('led_password'));
+        } else {
+            DisplaySettings::deleteSetting($display, 'led_password');
+        }
 
         return $updated;
     }

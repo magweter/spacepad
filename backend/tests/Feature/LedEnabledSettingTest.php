@@ -73,3 +73,45 @@ test('the setting reaches the tablet', function () {
 
     expect($settings['led_enabled'])->toBeTrue();
 });
+
+test('an empty LED password falls back to the profile and then to the factory default', function () {
+    $section = route('displays.section.update', [
+        'display' => $this->display,
+        'section' => DisplaySettingSections::DISPLAY,
+    ]);
+
+    $this->actingAs($this->user)->put($section, ['timeline_widget_mode' => 'none', 'led_password' => 'panel-secret']);
+    expect(DisplaySettings::getLedPassword($this->display->fresh()))->toBe('panel-secret');
+
+    $profile = DisplayProfile::factory()->create(['workspace_id' => $this->workspace->id, 'name' => 'Qbic panels']);
+    ProfileSettings::set($profile, 'led_password', 'profile-secret', 'string');
+    $this->display->update(['display_profile_id' => $profile->id]);
+
+    $this->actingAs($this->user)->put($section, ['timeline_widget_mode' => 'none', 'led_password' => '']);
+    expect(DisplaySettings::getLedPassword($this->display->fresh()))->toBe('profile-secret');
+
+    ProfileSettings::delete($profile, 'led_password');
+    expect(DisplaySettings::getLedPassword($this->display->fresh()))->toBeNull();
+});
+
+test('only the tablet assigned to a display gets its LED password', function () {
+    $other = Display::factory()->create([
+        'workspace_id' => $this->workspace->id,
+        'user_id' => $this->user->id,
+        'status' => DisplayStatus::ACTIVE,
+    ]);
+    DisplaySettings::setLedPassword($this->display, 'panel-secret');
+    DisplaySettings::setLedPassword($other, 'other-secret');
+
+    $device = Device::factory()->create([
+        'user_id' => $this->user->id,
+        'workspace_id' => $this->workspace->id,
+        'display_id' => $this->display->id,
+    ]);
+
+    $settings = collect($this->actingAs($device)->getJson('/api/displays')->assertOk()->json('data'))
+        ->mapWithKeys(fn ($display) => [$display['id'] => $display['settings']]);
+
+    expect($settings[$this->display->id]['led_password'])->toBe('panel-secret')
+        ->and($settings[$other->id])->not->toHaveKey('led_password');
+});

@@ -337,4 +337,9 @@ class Display extends Model
     {
         return DisplaySettings::setLedEnabled($this, $enabled);
     }
+
+    public function getLedPassword(): ?string
+    {
+        return DisplaySettings::getLedPassword($this);
+    }
 }
