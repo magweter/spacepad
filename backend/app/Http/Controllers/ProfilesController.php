@@ -447,8 +447,9 @@ class ProfilesController extends Controller
 
         // Text overrides and the LED password — empty clears the key so displays fall back to their default.
         foreach (['text_available', 'text_transitioning', 'text_reserved', 'text_checkin', 'led_password'] as $key) {
-            if (filled($request->input($key))) {
-                ProfileSettings::set($profile, $key, $request->input($key), 'string');
+            $value = $request->input($key);
+            if ($value !== null && $value !== '') {
+                ProfileSettings::set($profile, $key, $value, 'string');
             } else {
                 ProfileSettings::delete($profile, $key);
             }

@@ -32,6 +32,7 @@ const fields = { behavior: BehaviorFields, display: DisplayFields, texts: TextsF
 // Each section's fields get only the props they declare.
 function fieldProps(key) {
     const base = { form: forms[key] };
+    if (key === 'display') return { ...base, hasProfile: !!props.profile };
     if (key === 'texts') return { ...base, fallback: props.profile ? "the profile's text, or the built-in one" : 'the built-in text' };
     if (key === 'branding') return { ...base, images: props.images, options: props.options, inheritedFrom: props.profile?.name };
     if (key === 'advertisement') return { ...base, images: props.images, inheritedFrom: props.profile?.name };

@@ -7,12 +7,13 @@ import 'package:spacepad/services/led/led_driver.dart';
 import 'package:spacepad/services/led/qbic_led_driver.dart';
 import 'package:spacepad/services/led/sicp_led_driver.dart';
 
+typedef _LedRequest = ({LedColor color, String? password});
+
 /// Drives the LED strips on the display housing from the room state.
 ///
 /// A [LedDriver] speaks to the hardware: SICP for Philips signage displays, the local REST API for
-/// Qbic panels. The dashboard asks for a colour every second; this class sends it only when it
-/// changed, when the previous attempt failed a while ago, or when it is time to re-assert it (a
-/// display that rebooted comes back with its strips off).
+/// Qbic panels. The dashboard asks for a colour every second; this class sends it only when the
+/// colour or password changed, when retrying a failure, or when it is time to re-assert it.
 class LedService {
   LedService._() : this.withDriver(_detectDriver());
 
@@ -33,10 +34,11 @@ class LedService {
   final Future<LedDriver> _driver;
   final DateTime Function() _now;
 
-  LedColor? _lastColor;
+  _LedRequest? _lastAttempt;
   DateTime? _lastSentAt;
   bool _lastOk = false;
-  bool _busy = false;
+  _LedRequest? _pending;
+  Future<void>? _sending;
 
   /// The colour that belongs to a room state, as the test page let the customer approve them.
   ///
@@ -54,27 +56,39 @@ class LedService {
   /// Puts [color] on the strips when that is not already known to be the case.
   ///
   /// [password] is the display's LED password from the portal, for drivers that need one.
-  Future<void> apply(LedColor color, {String? password}) async {
-    if (_busy) return;
+  Future<void> apply(LedColor color, {String? password}) {
+    // Keep only the latest state. Off and room-picker white have no later tick to resend them.
+    _pending = (color: color, password: password);
+    return _sending ??= _sendPending();
+  }
 
-    final now = _now();
-    if (identical(color, _lastColor) && _lastSentAt != null) {
-      final age = now.difference(_lastSentAt!);
+  Future<void> _sendPending() async {
+    try {
+      while (_pending != null) {
+        final request = _pending!;
+        _pending = null;
+        await _sendIfNeeded(request);
+      }
+    } finally {
+      _sending = null;
+    }
+  }
+
+  Future<void> _sendIfNeeded(_LedRequest request) async {
+    if (request == _lastAttempt && _lastSentAt != null) {
+      final age = _now().difference(_lastSentAt!);
       if (_lastOk && age < reassertAfter) return;
       if (!_lastOk && age < retryAfter) return;
     }
 
-    _busy = true;
     try {
       final driver = await _driver;
-      _lastOk = await driver.show(color, password: password);
+      _lastOk = await driver.show(request.color, password: request.password);
     } catch (_) {
       _lastOk = false;
-    } finally {
-      _lastColor = color;
-      _lastSentAt = _now();
-      _busy = false;
     }
+    _lastAttempt = request;
+    _lastSentAt = _now();
   }
 
   /// Qbic panels are recognised by their model name. Everything else gets SICP, the hardware this

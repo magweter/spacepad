@@ -6,7 +6,10 @@ import Segmented from './Segmented.vue';
 import FieldRow from './FieldRow.vue';
 import { borderOptions, inputClass, timelineOptions } from './fields';
 
-defineProps({ form: { type: Object, required: true } });
+defineProps({
+    form: { type: Object, required: true },
+    hasProfile: Boolean,
+});
 const timelineHelp = (value) => timelineOptions.find((o) => o.value === value)?.help;
 </script>
 
@@ -42,7 +45,10 @@ const timelineHelp = (value) => timelineOptions.find((o) => o.value === value)?.
             <Toggle v-model="form.led_enabled" label="LED strips follow the room state" />
         </SettingRow>
         <div v-if="form.led_enabled" class="pt-3">
-            <FieldRow label="Qbic password" for="led_password" help="The password of the panel's local API. Leave empty for the factory default." :error="form.errors.led_password">
+            <FieldRow label="Qbic password" for="led_password" :error="form.errors.led_password"
+                :help="hasProfile
+                    ? 'Leave empty to use the profile password, or the factory default if the profile has none.'
+                    : 'The local API password for this panel. Leave empty for the factory default.'">
                 <input id="led_password" v-model="form.led_password" type="password" maxlength="64" autocomplete="new-password" :class="inputClass">
             </FieldRow>
         </div>

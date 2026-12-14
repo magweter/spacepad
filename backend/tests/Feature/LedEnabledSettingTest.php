@@ -94,6 +94,21 @@ test('an empty LED password falls back to the profile and then to the factory de
     expect(DisplaySettings::getLedPassword($this->display->fresh()))->toBeNull();
 });
 
+test('display and profile LED passwords preserve spaces exactly', function (string $password) {
+    $profile = DisplayProfile::factory()->create(['workspace_id' => $this->workspace->id]);
+    $this->actingAs($this->user)->put(route('profiles.update', $profile), [
+        'name' => 'Qbic panels',
+        'led_password' => $password,
+    ])->assertSessionHasNoErrors();
+    expect(ProfileSettings::get($profile->fresh(), 'led_password'))->toBe($password);
+
+    $this->actingAs($this->user)->put(route('displays.section.update', [
+        'display' => $this->display,
+        'section' => DisplaySettingSections::DISPLAY,
+    ]), ['timeline_widget_mode' => 'none', 'led_password' => $password])->assertSessionHasNoErrors();
+    expect(DisplaySettings::getLedPassword($this->display->fresh()))->toBe($password);
+})->with(['  panel secret  ', '   ']);
+
 test('only the tablet assigned to a display gets its LED password', function () {
     $other = Display::factory()->create([
         'workspace_id' => $this->workspace->id,

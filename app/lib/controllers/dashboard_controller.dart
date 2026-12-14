@@ -200,7 +200,7 @@ class DashboardController extends GetxController {
 
   /// Keeps the LED strips (Philips SICP displays, Qbic panels) in step with the room state.
   ///
-  /// Runs on every clock tick; LedService only talks to the display when the colour changes.
+  /// Runs on every clock tick; LedService filters out repeated requests.
   void syncLed() {
     // A paused display says nothing about the room, so the strips go off too.
     final enabled =

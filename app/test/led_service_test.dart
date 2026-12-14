@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:spacepad/models/led_color.dart';
 import 'package:spacepad/services/led/led_driver.dart';
@@ -63,10 +65,36 @@ void main() {
       expect(driver.sent, [LedColor.green, LedColor.red, LedColor.green]);
     });
 
-    test('hands the password from the portal to the driver', () async {
+    test('a changed password bypasses both retry and re-assert delays',
+        () async {
+      driver.confirms = false;
+      await service.apply(LedColor.green, password: 'old');
+      driver.confirms = true;
       await service.apply(LedColor.green, password: 'panel-secret');
-      expect(driver.passwords, ['panel-secret']);
+      await service.apply(LedColor.green, password: 'panel-secret');
+      await service.apply(LedColor.green);
+      expect(driver.passwords, ['old', 'panel-secret', null]);
     });
+
+    for (final target in [LedColor.off, LedColor.white]) {
+      test('sends only the latest ${target.label} request after a slow send',
+          () async {
+        final release = Completer<void>();
+        driver.waitFor = release.future;
+        final first = service.apply(LedColor.red, password: 'old');
+        await pumpEventQueue();
+
+        final skipped = service.apply(LedColor.green);
+        final last = service.apply(target, password: 'new');
+        await pumpEventQueue();
+        expect(driver.sent, [LedColor.red]);
+
+        release.complete();
+        await Future.wait([first, skipped, last]);
+        expect(driver.sent, [LedColor.red, target]);
+        expect(driver.passwords, ['old', 'new']);
+      });
+    }
 
     test('re-asserts an unchanged colour after a while', () async {
       await service.apply(LedColor.green);
@@ -110,11 +138,13 @@ class _FakeDriver implements LedDriver {
   final List<String?> passwords = [];
   bool confirms = true;
   Object? error;
+  Future<void>? waitFor;
 
   @override
   Future<bool> show(LedColor color, {String? password}) async {
     sent.add(color);
     passwords.add(password);
+    if (waitFor != null) await waitFor;
     if (error != null) throw error!;
     return confirms;
   }

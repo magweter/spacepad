@@ -366,8 +366,9 @@ class DisplaySettingsController extends Controller
         $updated = $updated && DisplaySettings::setBorderThickness($display, $request->input('border_thickness', 'medium'));
 
         // Empty falls back to the profile's password and then to the panel's factory default.
-        if ($request->filled('led_password')) {
-            $updated = $updated && DisplaySettings::setLedPassword($display, $request->input('led_password'));
+        $password = $request->input('led_password');
+        if ($password !== null && $password !== '') {
+            $updated = $updated && DisplaySettings::setLedPassword($display, $password);
         } else {
             DisplaySettings::deleteSetting($display, 'led_password');
         }
