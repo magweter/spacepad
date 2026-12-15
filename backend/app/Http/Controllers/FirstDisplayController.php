@@ -11,6 +11,7 @@ use App\Models\Device;
 use App\Models\Display;
 use App\Models\GoogleAccount;
 use App\Models\OutlookAccount;
+use App\Models\Room;
 use App\Models\Workspace;
 use App\Notifications\ItAdminCalendarRequest;
 use App\Services\CalDAVService;
@@ -78,6 +79,7 @@ class FirstDisplayController extends Controller
                 'step' => route('setup.first-display'),
                 'events' => route('onboarding.events'),
                 'resources' => route('setup.first-display.resources'),
+                'roomLookup' => route('setup.first-display.room-lookup'),
                 'itRequest' => route('setup.first-display.it-request'),
                 'deviceStatus' => route('setup.first-display.device-status', $display ? ['display' => $display->id] : []),
                 'outlookAuth' => route('outlook-accounts.auth'),
@@ -139,7 +141,8 @@ class FirstDisplayController extends Controller
 
         try {
             if ($data['provider'] === 'outlook') {
-                $fetched = app(OutlookService::class)->fetchRooms($account) ?? [];
+                $roomList = app(OutlookService::class)->fetchRooms($account);
+                $fetched = $roomList ?? [];
                 // Kept, so the display created from this list gets the room's floor and seats.
                 app(RoomDetailsService::class)->remember($account, $fetched);
                 $rooms = collect($fetched)
@@ -153,6 +156,10 @@ class FirstDisplayController extends Controller
                         'calendars' => [],
                         'error' => 'We could not load your rooms and calendars. Try again, or reconnect the account.',
                     ]);
+                }
+                // Only next to a list Microsoft gave: with none, every room would look added by email.
+                if ($roomList !== null) {
+                    $rooms = [...$rooms, ...$this->roomsAddedByEmail($account, $rooms)];
                 }
                 $calendars = collect($fetchedCalendars)
                     ->map(fn ($calendar) => ['id' => $calendar['id'], 'name' => $calendar['name'], 'detail' => null])->values()->all();
@@ -183,6 +190,61 @@ class FirstDisplayController extends Controller
         }
 
         return response()->json(['rooms' => $rooms, 'calendars' => $calendars, 'error' => null]);
+    }
+
+    /**
+     * Rooms of this account already in use that Microsoft's room list leaves out: most often
+     * ones hidden from the address book, added by their email address. Listed with the others,
+     * so a second display on such a room does not need another lookup.
+     */
+    private function roomsAddedByEmail(OutlookAccount $account, array $listed): array
+    {
+        $known = collect($listed)->map(fn ($room) => strtolower($room['id']))->flip();
+
+        return Room::query()
+            ->whereHas('calendar', fn ($query) => $query->where('outlook_account_id', $account->id))
+            ->orderBy('name')
+            ->get(['email_address', 'name'])
+            ->reject(fn (Room $room) => $known->has(strtolower($room->email_address)))
+            ->unique(fn (Room $room) => strtolower($room->email_address))
+            ->map(fn (Room $room) => ['id' => $room->email_address, 'name' => $room->name, 'detail' => $room->email_address, 'added' => true])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * A Microsoft 365 room looked up by its email address, for a room missing from the list
+     * (most often one hidden from the address book, which Microsoft leaves out of Places).
+     */
+    public function lookupRoom(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'account' => ['required', 'string'],
+            'email' => ['required', 'email', 'max:254'],
+        ]);
+
+        $account = OutlookAccount::findOrFail($data['account']);
+        $this->authorize('view', $account);
+        $email = strtolower(trim($data['email']));
+
+        try {
+            $room = app(OutlookService::class)->findRoomByEmail($account, $email);
+        } catch (CalendarReauthRequired $e) {
+            return response()->json(['room' => null, 'error' => $e->getMessage()]);
+        } catch (Throwable $e) {
+            $status = (int) $e->getCode();
+            if (! in_array($status, [400, 401, 403, 404], true)) {
+                report($e);
+            }
+
+            return response()->json(['room' => null, 'error' => match (true) {
+                in_array($status, [400, 404], true) => "We could not find {$email} in Microsoft 365. Check the address.",
+                in_array($status, [401, 403], true) => "{$email} exists, but Spacepad cannot read its calendar. Ask your Microsoft 365 admin to give ".($account->email ?: 'this account').' access to it.',
+                default => 'We could not look up this room. Try again.',
+            }]);
+        }
+
+        return response()->json(['room' => $room, 'error' => null]);
     }
 
     /**

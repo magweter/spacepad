@@ -16,6 +16,7 @@ use Exception;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 
 class OutlookService
 {
@@ -439,6 +440,34 @@ class OutlookService
         $this->ensureAuthenticated($outlookAccount);
 
         return $this->fetchAllPages($outlookAccount, 'https://graph.microsoft.com/v1.0/me/calendars');
+    }
+
+    /**
+     * Look up a room by its email address, for a room the room list does not show: Microsoft
+     * leaves rooms hidden from the address book out of Places. Reading its calendar the way a
+     * display will proves Spacepad can use it; the owner of that calendar gives its name.
+     *
+     * @return array{id: string, name: string, detail: string}
+     *
+     * @throws Exception when the calendar cannot be read; the code is the Graph status
+     */
+    public function findRoomByEmail(OutlookAccount $outlookAccount, string $emailAddress): array
+    {
+        $useAppOnlyToken = $outlookAccount->booking_method === OutlookBookingMethod::ADMIN_CONSENT;
+
+        $this->fetchEventsByUser($outlookAccount, $emailAddress, now(), now()->addHour(), $useAppOnlyToken);
+
+        $token = ($useAppOnlyToken && $outlookAccount->isBusiness())
+            ? $this->getAppOnlyToken($outlookAccount->tenant_id)
+            : $outlookAccount->token;
+
+        $owner = Http::withToken($token)->acceptJson()->timeout(self::REQUEST_TIMEOUT)->connectTimeout(self::CONNECT_TIMEOUT)
+            ->get('https://graph.microsoft.com/v1.0/users/'.rawurlencode($emailAddress).'/calendar', ['$select' => 'owner']);
+
+        $address = Arr::get($owner->json() ?? [], 'owner.address') ?: $emailAddress;
+        $name = Arr::get($owner->json() ?? [], 'owner.name') ?: Str::before($emailAddress, '@');
+
+        return ['id' => $address, 'name' => $name, 'detail' => $address];
     }
 
     /**
