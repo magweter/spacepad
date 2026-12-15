@@ -202,3 +202,27 @@ test('a provider that cannot be reached leaves the fields empty', function () {
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page->where('display.roomSuggestion', null));
 });
+
+test('the setup wizard lists every room of a tenant with more rooms than one page', function () {
+    $next = 'https://graph.microsoft.com/v1.0/places/microsoft.graph.room?$top=999&$skip=999';
+    $firstPage = collect(range(1, 999))->map(fn ($i) => graphRoom("room{$i}@example.com"))->all();
+
+    Http::fake(function ($request) use ($next, $firstPage) {
+        if ($request->url() === $next) {
+            return Http::response(['value' => [graphRoom('room1000@example.com'), graphRoom('room1001@example.com')]]);
+        }
+        if (str_contains($request->url(), '/places/')) {
+            return Http::response(['value' => $firstPage, '@odata.nextLink' => $next]);
+        }
+
+        return Http::response(['value' => []]);
+    });
+
+    $rooms = $this->actingAs($this->user)
+        ->getJson(route('setup.first-display.resources', ['provider' => 'outlook', 'account' => $this->account->id]))
+        ->assertOk()
+        ->json('rooms');
+
+    expect($rooms)->toHaveCount(1001)
+        ->and(collect($rooms)->pluck('id'))->toContain('room1001@example.com');
+});

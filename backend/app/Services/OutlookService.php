@@ -16,6 +16,7 @@ use Exception;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 
 class OutlookService
 {
@@ -435,12 +436,35 @@ class OutlookService
     {
         $this->ensureAuthenticated($outlookAccount);
 
-        // Get the current user information
-        $response = Http::acceptJson()->withHeaders([
-            'Authorization' => 'Bearer '.$outlookAccount->token,
-        ])->get('https://graph.microsoft.com/v1.0/me/calendars');
+        return $this->fetchAllPages($outlookAccount, 'https://graph.microsoft.com/v1.0/me/calendars');
+    }
 
-        return Arr::get($response->json(), 'value');
+    /**
+     * Look up a room by its email address, for a room the room list does not show: Microsoft
+     * leaves rooms hidden from the address book out of Places. Reading its calendar the way a
+     * display will proves Spacepad can use it; the owner of that calendar gives its name.
+     *
+     * @return array{id: string, name: string, detail: string}
+     *
+     * @throws Exception when the calendar cannot be read; the code is the Graph status
+     */
+    public function findRoomByEmail(OutlookAccount $outlookAccount, string $emailAddress): array
+    {
+        $useAppOnlyToken = $outlookAccount->booking_method === OutlookBookingMethod::ADMIN_CONSENT;
+
+        $this->fetchEventsByUser($outlookAccount, $emailAddress, now(), now()->addHour(), $useAppOnlyToken);
+
+        $token = ($useAppOnlyToken && $outlookAccount->isBusiness())
+            ? $this->getAppOnlyToken($outlookAccount->tenant_id)
+            : $outlookAccount->token;
+
+        $owner = Http::withToken($token)->acceptJson()->timeout(self::REQUEST_TIMEOUT)->connectTimeout(self::CONNECT_TIMEOUT)
+            ->get('https://graph.microsoft.com/v1.0/users/'.rawurlencode($emailAddress).'/calendar', ['$select' => 'owner']);
+
+        $address = Arr::get($owner->json() ?? [], 'owner.address') ?: $emailAddress;
+        $name = Arr::get($owner->json() ?? [], 'owner.name') ?: Str::before($emailAddress, '@');
+
+        return ['id' => $address, 'name' => $name, 'detail' => $address];
     }
 
     /**
@@ -452,12 +476,45 @@ class OutlookService
     {
         $this->ensureAuthenticated($outlookAccount);
 
-        // Get the current user information
-        $response = Http::acceptJson()->withHeaders([
-            'Authorization' => 'Bearer '.$outlookAccount->token,
-        ])->get('https://graph.microsoft.com/v1.0/places/microsoft.graph.room');
+        // Graph returns 100 places per page by default: ask for bigger pages and follow
+        // @odata.nextLink, so a tenant with more rooms than one page sees all of them.
+        return $this->fetchAllPages(
+            $outlookAccount,
+            'https://graph.microsoft.com/v1.0/places/microsoft.graph.room?$top=999'
+        );
+    }
 
-        return Arr::get($response->json(), 'value');
+    /**
+     * Every item of a paged Graph collection. Null when the first page is refused, so callers
+     * can still tell "refused" from "empty"; a later page that fails keeps what was loaded.
+     */
+    private function fetchAllPages(OutlookAccount $outlookAccount, string $url, int $maxPages = 50): ?array
+    {
+        $items = null;
+        $page = 0;
+
+        while ($url && $page++ < $maxPages) {
+            $response = Http::acceptJson()->withHeaders([
+                'Authorization' => 'Bearer '.$outlookAccount->token,
+            ])->get($url);
+
+            $value = Arr::get($response->json(), 'value');
+            if (! $response->successful() || ! is_array($value)) {
+                if ($items !== null) {
+                    logger()->warning('Outlook paged request stopped early', [
+                        'outlook_account_id' => $outlookAccount->id,
+                        'status' => $response->status(),
+                        'loaded' => count($items),
+                    ]);
+                }
+                break;
+            }
+
+            $items = array_merge($items ?? [], $value);
+            $url = Arr::get($response->json(), '@odata.nextLink');
+        }
+
+        return $items;
     }
 
     /**

@@ -75,6 +75,8 @@ async function load() {
     error.value = null;
     picked.value = null;
     filter.value = 'all';
+    lookupOpen.value = false;
+    lookupError.value = null;
     const params = new URLSearchParams({ provider: account.value.provider, account: account.value.id });
     try {
         const response = await fetch(`${props.urls.resources}?${params}`, { headers: { Accept: 'application/json' } });
@@ -86,6 +88,51 @@ async function load() {
         error.value = 'We could not load your rooms and calendars. Try again.';
     } finally {
         loading.value = false;
+    }
+}
+
+// A Microsoft 365 room missing from the list (most often one hidden from the address book) is
+// looked up by its email address: the server checks that Spacepad can read its calendar.
+const lookupOpen = ref(false);
+const lookupEmail = ref('');
+const lookupBusy = ref(false);
+const lookupError = ref(null);
+const canLookup = computed(() => account.value?.provider === 'outlook' && !loading.value && !error.value);
+
+function openLookup() {
+    lookupOpen.value = true;
+    lookupError.value = null;
+    if (!lookupEmail.value && search.value.includes('@')) lookupEmail.value = search.value.trim();
+}
+
+async function lookup() {
+    const email = lookupEmail.value.trim();
+    if (!email || !account.value) return;
+    lookupBusy.value = true;
+    lookupError.value = null;
+    const params = new URLSearchParams({ account: account.value.id, email });
+    try {
+        const response = await fetch(`${props.urls.roomLookup}?${params}`, { headers: { Accept: 'application/json' } });
+        const data = await response.json();
+        if (response.status === 422) {
+            lookupError.value = data.errors?.email?.[0] ?? 'Enter a valid email address.';
+        } else if (!response.ok || !data.room) {
+            lookupError.value = data.error ?? (response.status === 429 ? 'Too many lookups. Wait a minute and try again.' : 'We could not look up this room. Try again.');
+        } else {
+            const id = data.room.id.toLowerCase();
+            const existing = rooms.value.find((r) => r.id.toLowerCase() === id);
+            const room = existing ?? { ...data.room, added: true };
+            if (!existing) rooms.value = [room, ...rooms.value];
+            filter.value = 'all';
+            search.value = '';
+            pick({ ...room, kind: 'room' });
+            lookupOpen.value = false;
+            lookupEmail.value = '';
+        }
+    } catch {
+        lookupError.value = 'We could not look up this room. Try again.';
+    } finally {
+        lookupBusy.value = false;
     }
 }
 
@@ -184,10 +231,32 @@ onMounted(() => {
                                 <span class="truncate font-semibold">{{ item.name }}</span>
                                 <span v-if="item.detail" class="truncate text-xs text-muted">{{ item.detail }}</span>
                             </span>
+                            <Chip v-if="item.added" tone="neutral" class="flex-none">Added by email</Chip>
                             <Chip :tone="item.kind === 'room' ? 'info' : 'neutral'" class="flex-none">{{ item.kind === 'room' ? 'Room' : 'Calendar' }}</Chip>
                         </button>
                     </li>
                 </ul>
+            </div>
+
+            <!-- Rooms hidden from the address book are not in Microsoft's room list: find one by its address. -->
+            <div v-if="canLookup" class="flex flex-col gap-2">
+                <button v-if="!lookupOpen" type="button" class="self-start text-[13px] font-semibold text-navy hover:underline" @click="openLookup">
+                    Room not in the list? Look it up by email address
+                </button>
+                <form v-else class="flex flex-col gap-1.5 rounded-lg border border-line bg-surface p-4" @submit.prevent="lookup">
+                    <label for="room-lookup" class="text-[13px] font-semibold">Room email address</label>
+                    <p class="text-[13px] text-muted">
+                        Rooms hidden from the address book in Microsoft 365 do not show in the list above.
+                        Enter the room's email address and we check that Spacepad can read its calendar.
+                    </p>
+                    <div class="flex flex-wrap items-stretch gap-2">
+                        <input id="room-lookup" v-model="lookupEmail" type="email" required autocomplete="off" placeholder="room@company.com"
+                               class="min-w-0 flex-1 rounded-[10px] border border-offline-border bg-surface px-3.5 py-2.5 text-sm focus:border-navy focus:outline-none">
+                        <Button type="submit" :disabled="lookupBusy || !lookupEmail.trim()">{{ lookupBusy ? 'Looking up…' : 'Look up' }}</Button>
+                        <Button type="button" variant="ghost" @click="lookupOpen = false">Cancel</Button>
+                    </div>
+                    <p v-if="lookupError" class="text-xs text-reserved-text" role="alert">{{ lookupError }}</p>
+                </form>
             </div>
 
             <label v-if="picked" class="flex flex-col gap-1.5">
