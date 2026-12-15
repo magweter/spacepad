@@ -247,11 +247,11 @@ onMounted(() => {
                         Rooms hidden from the address book in Microsoft 365 do not show in the list above.
                         Enter the room's email address and we check that Spacepad can read its calendar.
                     </p>
-                    <div class="flex flex-wrap items-center gap-2">
+                    <div class="flex flex-wrap items-stretch gap-2">
                         <input id="room-lookup" v-model="lookupEmail" type="email" required autocomplete="off" placeholder="room@company.com"
                                class="min-w-0 flex-1 rounded-[10px] border border-offline-border bg-surface px-3.5 py-2.5 text-sm focus:border-navy focus:outline-none">
-                        <Button type="submit" size="sm" :disabled="lookupBusy || !lookupEmail.trim()">{{ lookupBusy ? 'Looking up…' : 'Look up' }}</Button>
-                        <Button type="button" size="sm" variant="ghost" @click="lookupOpen = false">Cancel</Button>
+                        <Button type="submit" :disabled="lookupBusy || !lookupEmail.trim()">{{ lookupBusy ? 'Looking up…' : 'Look up' }}</Button>
+                        <Button type="button" variant="ghost" @click="lookupOpen = false">Cancel</Button>
                     </div>
                     <p v-if="lookupError" class="text-xs text-reserved-text" role="alert">{{ lookupError }}</p>
                 </form>
