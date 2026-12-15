@@ -150,6 +150,9 @@ class OutlookService
             'response_mode' => 'query',
             'scope' => $scopes,
             'state' => $state ?? csrf_token(),
+            // Always show the account picker, so a user who is already signed in
+            // to Microsoft can still connect a different account.
+            'prompt' => 'select_account',
         ];
 
         return $oauthEndpoint.'?'.http_build_query($params);
