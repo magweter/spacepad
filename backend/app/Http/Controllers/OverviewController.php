@@ -109,7 +109,8 @@ class OverviewController extends Controller
                 'newDisplay' => $displays->isEmpty() ? route('setup.first-display') : route('setup.first-display', ['step' => 'room', 'new' => 1]),
                 'displays' => route('displays.index'),
                 'calendars' => route('calendars.index'),
-                'team' => route('workspaces.members'),
+                // Null for a member, who cannot open the Team page: the invite actions are left out.
+                'team' => $user->can('viewMembers', $workspace) ? route('workspaces.members') : null,
                 'boardsCreate' => route('boards.create'),
                 'pairing' => route('setup.first-display', ['step' => 'tablet']),
                 'toggleSetupStep' => route('setup-steps.toggle', ['step' => '__step__']),

@@ -52,7 +52,7 @@ class SettingsPageController extends Controller
                 'destroy' => route('workspaces.destroy', $workspace),
                 'store' => route('workspaces.store'),
                 'leave' => route('workspaces.leave'),
-                'team' => route('workspaces.members'),
+                'team' => $user->can('viewMembers', $workspace) ? route('workspaces.members') : null,
                 'profiles' => route('profiles.index'),
             ],
         ]);

@@ -73,18 +73,25 @@ test('an admin invites but does not change roles', function () {
             ->where('can.removeMembers', false));
 });
 
-test('a member sees the team but no invitations', function () {
+test('a member cannot open the team page and does not get it in the menu', function () {
     config(['settings.is_self_hosted' => false]);
     [$workspace, $users] = teamPageWorkspace();
-    WorkspaceInvitation::factory()->create(['workspace_id' => $workspace->id]);
 
-    teamPageAs($workspace, $users['member'])
+    teamPageAs($workspace, $users['member'])->assertForbidden();
+
+    test()->get(route('settings.index'))
+        ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->has('members', 3)
-            ->where('invitations', [])
-            ->where('can.invite', false)
-            ->where('can.revokeInvitation', false)
-            ->where('can.changeRoles', false));
+            ->where('shell.nav', fn ($nav) => collect($nav)->doesntContain('key', 'team'))
+            // Billing opens the workspace group in the menu when Team is not there.
+            ->where('shell.nav', fn ($nav) => collect($nav)->firstWhere('key', 'billing')['divider'] === true)
+            ->where('urls.team', null)
+            // Leaving stays possible for a member, from Settings.
+            ->where('can.leave', true));
+
+    test()->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('urls.team', null));
 });
 
 test('without Pro the page says inviting is part of Pro, and points owners at billing', function () {
@@ -111,9 +118,6 @@ test('pending join requests are listed for whoever can let them in', function ()
             ->has('joinRequests', 1)
             ->where('joinRequests.0.name', 'Tom Bakker')
             ->where('joinRequests.0.url', route('join-requests.show', $request)));
-
-    teamPageAs($workspace, $users['member'])
-        ->assertInertia(fn (Assert $page) => $page->where('joinRequests', []));
 });
 
 test('changing a role from the team page lands back on it', function () {

@@ -12,9 +12,10 @@ const props = defineProps({ checklist: Object, skippedSteps: { type: Array, defa
 const items = computed(() => [
     { key: 'display', label: 'Create your first display', href: props.urls.newDisplay },
     { key: 'tablet', label: 'Pair a tablet', href: props.urls.pairing },
-    { key: 'teammate', label: 'Invite a teammate', href: props.urls.team, pro: !props.hasPro, feature: 'team' },
+    // No Team link for a member, who cannot invite anyone.
+    props.urls.team && { key: 'teammate', label: 'Invite a teammate', href: props.urls.team, pro: !props.hasPro, feature: 'team' },
     { key: 'board', label: 'Create an overview board', href: props.urls.boardsCreate, pro: !props.hasPro, feature: 'boards' },
-].map((item) => {
+].filter(Boolean).map((item) => {
     const achieved = Boolean(props.checklist[item.key]);
     return { ...item, achieved, skipped: !achieved && props.skippedSteps.includes(item.key), done: achieved || props.skippedSteps.includes(item.key) };
 }));

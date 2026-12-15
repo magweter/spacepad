@@ -12,7 +12,7 @@ const actions = computed(() => [
     props.canBook && { label: 'Book a room', icon: 'plus', href: props.urls.book },
     { label: 'See room usage live', icon: 'live', href: props.urls.live },
     { label: 'Change display settings', icon: 'settings', href: props.urls.displays },
-    { label: 'Invite a teammate', icon: 'team', href: props.urls.team, pro: !props.hasPro, feature: 'team' },
+    props.urls.team && { label: 'Invite a teammate', icon: 'team', href: props.urls.team, pro: !props.hasPro, feature: 'team' },
     { label: 'Create a board', icon: 'boards', href: props.urls.boardsCreate, pro: !props.hasPro, feature: 'boards' },
 ].filter(Boolean));
 

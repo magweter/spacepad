@@ -281,6 +281,10 @@ a separate account with its own invisible set of displays.
 | Invite colleagues, withdraw invitations | ✓ | ✓ | |
 | Change roles, remove members | ✓ | | |
 | Billing and subscription | ✓ | ✓ | |
+| Team page (members, invitations, join requests) | ✓ | ✓ | |
+
+Members do not get the Team page and do not see what the workspace costs: the Billing page only tells
+them whether it is on Pro and who to ask. They leave a workspace from Settings.
 
 ### Invitations
 - Invite by email address as Admin or Member; ownership is never handed out by invitation

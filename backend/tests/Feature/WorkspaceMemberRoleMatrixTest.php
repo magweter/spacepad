@@ -83,13 +83,20 @@ test('every role can manage the workspace content', function (WorkspaceRole $rol
     expect(Gate::forUser($actor)->allows('delete', $account))->toBeTrue();
 })->with('roles');
 
-test('every role can view the workspace and its members', function (WorkspaceRole $role) {
+test('every role can view and leave the workspace', function (WorkspaceRole $role) {
     ['actor' => $actor, 'workspace' => $workspace] = workspaceActingAs($role);
 
     expect(Gate::forUser($actor)->allows('view', $workspace))->toBeTrue();
-    expect(Gate::forUser($actor)->allows('viewMembers', $workspace))->toBeTrue();
     expect(Gate::forUser($actor)->allows('leave', $workspace))->toBeTrue();
 })->with('roles');
+
+test('only owners and admins can open the team page', function () {
+    foreach ([[WorkspaceRole::OWNER, true], [WorkspaceRole::ADMIN, true], [WorkspaceRole::MEMBER, false]] as [$role, $allowed]) {
+        ['actor' => $actor, 'workspace' => $workspace] = workspaceActingAs($role);
+
+        expect(Gate::forUser($actor)->allows('viewMembers', $workspace))->toBe($allowed);
+    }
+});
 
 test('only owners and admins can rename the workspace and invite', function () {
     foreach ([[WorkspaceRole::OWNER, true], [WorkspaceRole::ADMIN, true], [WorkspaceRole::MEMBER, false]] as [$role, $allowed]) {

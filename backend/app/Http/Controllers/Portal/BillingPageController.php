@@ -37,7 +37,8 @@ class BillingPageController extends Controller
         $subscription = $selfHosted ? null : $workspace->subscription();
         // Price and currency both follow the billing route, see getQuotedUnitPrice(). Null means
         // there is nothing to quote and the cost lines are left out.
-        $unitPrice = $workspace->getQuotedUnitPrice();
+        // A member does not see what the workspace costs, only whether it is on Pro.
+        $unitPrice = $canManage ? $workspace->getQuotedUnitPrice() : null;
         $cancellable = $canManage && ! $selfHosted ? $workspace->cancellableSubscription() : null;
 
         return Inertia::render('Billing/Index', [
@@ -89,7 +90,7 @@ class BillingPageController extends Controller
                 'keepYearly' => route('billing.switch-monthly.cancel'),
                 'cancel' => route('billing.cancel'),
                 'license' => route('license.validate'),
-                'team' => route('workspaces.members'),
+                'team' => $user->can('viewMembers', $workspace) ? route('workspaces.members') : null,
             ],
         ]);
     }
