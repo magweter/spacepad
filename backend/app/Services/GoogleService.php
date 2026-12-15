@@ -39,7 +39,10 @@ class GoogleService
         $this->client->setClientSecret(config('services.google.client_secret'));
         $this->client->setRedirectUri(config('services.google.calendar_redirect'));
         $this->client->setAccessType('offline');
-        $this->client->setPrompt('consent');
+        // select_account: always show the account picker, so a user who is already
+        // signed in to Google can still connect a different account.
+        // consent: always return a refresh token.
+        $this->client->setPrompt('select_account consent');
     }
 
     /**
