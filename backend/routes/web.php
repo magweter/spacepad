@@ -130,6 +130,7 @@ Route::middleware(['auth', 'user.update-last-activity'])->group(function () {
     // existing callers stay as they are; the address does not say "first" any more.
     Route::get('/displays/new', [FirstDisplayController::class, 'index'])->name('setup.first-display');
     Route::get('/displays/new/resources', [FirstDisplayController::class, 'resources'])->name('setup.first-display.resources');
+    Route::get('/displays/new/room-lookup', [FirstDisplayController::class, 'lookupRoom'])->middleware('throttle:30,1')->name('setup.first-display.room-lookup');
     Route::get('/displays/new/device-status', [FirstDisplayController::class, 'deviceStatus'])->name('setup.first-display.device-status');
     Route::get('/displays/new/live', [FirstDisplayController::class, 'live'])->name('setup.first-display.live');
     Route::post('/displays/new/it-request', [FirstDisplayController::class, 'itRequest'])->name('setup.first-display.it-request');

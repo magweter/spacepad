@@ -78,6 +78,7 @@ class FirstDisplayController extends Controller
                 'step' => route('setup.first-display'),
                 'events' => route('onboarding.events'),
                 'resources' => route('setup.first-display.resources'),
+                'roomLookup' => route('setup.first-display.room-lookup'),
                 'itRequest' => route('setup.first-display.it-request'),
                 'deviceStatus' => route('setup.first-display.device-status', $display ? ['display' => $display->id] : []),
                 'outlookAuth' => route('outlook-accounts.auth'),
@@ -183,6 +184,41 @@ class FirstDisplayController extends Controller
         }
 
         return response()->json(['rooms' => $rooms, 'calendars' => $calendars, 'error' => null]);
+    }
+
+    /**
+     * A Microsoft 365 room looked up by its email address, for a room missing from the list
+     * (most often one hidden from the address book, which Microsoft leaves out of Places).
+     */
+    public function lookupRoom(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'account' => ['required', 'string'],
+            'email' => ['required', 'email', 'max:254'],
+        ]);
+
+        $account = OutlookAccount::findOrFail($data['account']);
+        $this->authorize('view', $account);
+        $email = strtolower(trim($data['email']));
+
+        try {
+            $room = app(OutlookService::class)->findRoomByEmail($account, $email);
+        } catch (CalendarReauthRequired $e) {
+            return response()->json(['room' => null, 'error' => $e->getMessage()]);
+        } catch (Throwable $e) {
+            $status = (int) $e->getCode();
+            if (! in_array($status, [400, 401, 403, 404], true)) {
+                report($e);
+            }
+
+            return response()->json(['room' => null, 'error' => match (true) {
+                in_array($status, [400, 404], true) => "We could not find {$email} in Microsoft 365. Check the address.",
+                in_array($status, [401, 403], true) => "{$email} exists, but Spacepad cannot read its calendar. Ask your Microsoft 365 admin to give ".($account->email ?: 'this account').' access to it.',
+                default => 'We could not look up this room. Try again.',
+            }]);
+        }
+
+        return response()->json(['room' => $room, 'error' => null]);
     }
 
     /**
