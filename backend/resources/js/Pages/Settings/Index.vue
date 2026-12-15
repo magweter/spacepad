@@ -43,7 +43,7 @@ const field = 'rounded-lg border border-line bg-surface px-3 py-2 text-[13px] fo
                 <p v-if="rename.errors.name" class="-mt-2 pb-2 text-right text-xs text-reserved-text">{{ rename.errors.name }}</p>
 
                 <SettingRow label="Members" :help="`${workspace.members} ${workspace.members === 1 ? 'person' : 'people'} in this workspace`">
-                    <a :href="urls.team" class="text-[13px] font-semibold text-navy hover:underline">Manage team</a>
+                    <a v-if="urls.team" :href="urls.team" class="text-[13px] font-semibold text-navy hover:underline">Manage team</a>
                 </SettingRow>
 
                 <SettingRow label="Another workspace" help="For a second company or location. You become its owner and switch to it">

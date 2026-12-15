@@ -65,6 +65,22 @@ test('a member cannot pay and is told who to ask', function () {
             ->where('billing.managers.0.name', 'Olga Owner'));
 });
 
+test('a member does not see what the workspace costs', function () {
+    config(['settings.is_self_hosted' => false, 'settings.unit_price' => 8]);
+    [$workspace, $owner, $member] = billingPageWorkspace();
+
+    billingPageAs($workspace, $owner)
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('billing.unitPrice', fn ($price) => $price !== null)
+            ->where('billing.monthlyCost', fn ($cost) => $cost !== null));
+
+    billingPageAs($workspace, $member)
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('billing.unitPrice', null)
+            ->where('billing.monthlyCost', null));
+});
+
 test('a self-hosted instance shows its license instead of a checkout', function () {
     config(['settings.is_self_hosted' => true]);
     [$workspace, $owner] = billingPageWorkspace();

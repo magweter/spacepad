@@ -29,10 +29,21 @@ class PortalShell
             ['key' => 'boards', 'label' => 'Boards', 'icon' => 'boards', 'href' => route('boards.index')],
             ['key' => 'profiles', 'label' => 'Profiles', 'icon' => 'profiles', 'href' => route('profiles.index')],
             ['key' => 'calendars', 'label' => 'Calendars', 'icon' => 'calendars', 'href' => route('calendars.index')],
-            ['key' => 'team', 'label' => 'Team', 'icon' => 'team', 'href' => route('workspaces.members'), 'divider' => true],
+            // Team is for owners and admins only, see WorkspacePolicy::viewMembers().
+            $user->can('viewMembers', $workspace)
+                ? ['key' => 'team', 'label' => 'Team', 'icon' => 'team', 'href' => route('workspaces.members')]
+                : null,
             ['key' => 'billing', 'label' => 'Billing', 'icon' => 'billing', 'href' => route('billing.index')],
             ['key' => 'settings', 'label' => 'Settings', 'icon' => 'settings', 'href' => route('settings.index')],
         ];
+        $nav = array_values(array_filter($nav));
+        // The divider opens the workspace group, whichever item comes first in it.
+        foreach ($nav as $i => $item) {
+            if (in_array($item['key'], ['team', 'billing'], true)) {
+                $nav[$i]['divider'] = true;
+                break;
+            }
+        }
 
         // The admin panel, for Spacepad admins only and never while impersonating someone (the
         // admin controllers refuse that too, see ChecksAdminAccess).
