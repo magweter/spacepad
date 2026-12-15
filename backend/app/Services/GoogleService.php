@@ -250,9 +250,22 @@ class GoogleService
         $service = new Directory($this->client);
         $customerId = 'my_customer'; // Default customer ID for the current domain
 
-        $results = $service->resources_calendars->listResourcesCalendars($customerId);
+        // A page holds at most 500 resources (100 by default): follow nextPageToken so a
+        // domain with more rooms than one page sees all of them.
+        $items = [];
+        $pageToken = null;
+        $page = 0;
+        do {
+            $results = $service->resources_calendars->listResourcesCalendars($customerId, array_filter([
+                'maxResults' => 500,
+                'pageToken' => $pageToken,
+            ]));
 
-        return $results->getItems();
+            $items = array_merge($items, $results->getItems() ?? []);
+            $pageToken = $results->getNextPageToken();
+        } while ($pageToken && ++$page < 50);
+
+        return $items;
     }
 
     /**
