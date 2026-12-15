@@ -12,6 +12,7 @@ A privacy-focused room display app that shows real-time room availability, synce
   A room missing from Microsoft's room list (most often one hidden from the address book, which
   Microsoft leaves out of Places) can be looked up by its email address when creating a display.
   Spacepad reads its calendar the way the display will, so a typo or missing access shows at once
+  Rooms added this way stay in the room list afterwards, marked "Added by email"
 - **Google** — Workspace via OAuth or service account with domain-wide delegation; read-only or read/write.
   A personal Google account connects too and shows its own calendars (no rooms)
 - **CalDAV** — generic CalDAV support for self-hosted and third-party calendar servers

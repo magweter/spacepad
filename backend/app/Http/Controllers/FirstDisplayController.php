@@ -11,6 +11,7 @@ use App\Models\Device;
 use App\Models\Display;
 use App\Models\GoogleAccount;
 use App\Models\OutlookAccount;
+use App\Models\Room;
 use App\Models\Workspace;
 use App\Notifications\ItAdminCalendarRequest;
 use App\Services\CalDAVService;
@@ -140,7 +141,8 @@ class FirstDisplayController extends Controller
 
         try {
             if ($data['provider'] === 'outlook') {
-                $fetched = app(OutlookService::class)->fetchRooms($account) ?? [];
+                $roomList = app(OutlookService::class)->fetchRooms($account);
+                $fetched = $roomList ?? [];
                 // Kept, so the display created from this list gets the room's floor and seats.
                 app(RoomDetailsService::class)->remember($account, $fetched);
                 $rooms = collect($fetched)
@@ -154,6 +156,10 @@ class FirstDisplayController extends Controller
                         'calendars' => [],
                         'error' => 'We could not load your rooms and calendars. Try again, or reconnect the account.',
                     ]);
+                }
+                // Only next to a list Microsoft gave: with none, every room would look added by email.
+                if ($roomList !== null) {
+                    $rooms = [...$rooms, ...$this->roomsAddedByEmail($account, $rooms)];
                 }
                 $calendars = collect($fetchedCalendars)
                     ->map(fn ($calendar) => ['id' => $calendar['id'], 'name' => $calendar['name'], 'detail' => null])->values()->all();
@@ -184,6 +190,26 @@ class FirstDisplayController extends Controller
         }
 
         return response()->json(['rooms' => $rooms, 'calendars' => $calendars, 'error' => null]);
+    }
+
+    /**
+     * Rooms of this account already in use that Microsoft's room list leaves out: most often
+     * ones hidden from the address book, added by their email address. Listed with the others,
+     * so a second display on such a room does not need another lookup.
+     */
+    private function roomsAddedByEmail(OutlookAccount $account, array $listed): array
+    {
+        $known = collect($listed)->map(fn ($room) => strtolower($room['id']))->flip();
+
+        return Room::query()
+            ->whereHas('calendar', fn ($query) => $query->where('outlook_account_id', $account->id))
+            ->orderBy('name')
+            ->get(['email_address', 'name'])
+            ->reject(fn (Room $room) => $known->has(strtolower($room->email_address)))
+            ->unique(fn (Room $room) => strtolower($room->email_address))
+            ->map(fn (Room $room) => ['id' => $room->email_address, 'name' => $room->name, 'detail' => $room->email_address, 'added' => true])
+            ->values()
+            ->all();
     }
 
     /**

@@ -1,6 +1,8 @@
 <?php
 
+use App\Models\Calendar;
 use App\Models\OutlookAccount;
+use App\Models\Room;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -95,4 +97,66 @@ test('an account of another workspace cannot be used to look up rooms', function
         ->assertForbidden();
 
     Http::assertNothingSent();
+});
+
+test('a room added by email is listed with the others, marked as such', function () {
+    $calendar = Calendar::create([
+        'calendar_id' => 'Rum-Aniara_6p@varmdo.se',
+        'user_id' => $this->user->id,
+        'workspace_id' => $this->workspace->id,
+        'outlook_account_id' => $this->account->id,
+        'name' => 'Rum Aniara',
+    ]);
+    Room::create([
+        'email_address' => 'Rum-Aniara_6p@varmdo.se',
+        'user_id' => $this->user->id,
+        'workspace_id' => $this->workspace->id,
+        'calendar_id' => $calendar->id,
+        'name' => 'Rum Aniara',
+    ]);
+
+    Http::fake([
+        'graph.microsoft.com/v1.0/places/*' => Http::response(['value' => [
+            ['emailAddress' => 'boardroom@example.com', 'displayName' => 'Boardroom'],
+        ]]),
+        'graph.microsoft.com/*' => Http::response(['value' => []]),
+    ]);
+
+    $rooms = $this->actingAs($this->user)
+        ->getJson(route('setup.first-display.resources', ['provider' => 'outlook', 'account' => $this->account->id]))
+        ->assertOk()
+        ->json('rooms');
+
+    expect($rooms)->toHaveCount(2)
+        ->and($rooms[0])->not->toHaveKey('added')
+        ->and($rooms[1])->toMatchArray(['id' => 'Rum-Aniara_6p@varmdo.se', 'name' => 'Rum Aniara', 'added' => true]);
+});
+
+test('a room in use that Microsoft lists is not listed twice', function () {
+    $calendar = Calendar::create([
+        'calendar_id' => 'boardroom@example.com',
+        'user_id' => $this->user->id,
+        'workspace_id' => $this->workspace->id,
+        'outlook_account_id' => $this->account->id,
+        'name' => 'Boardroom',
+    ]);
+    Room::create([
+        'email_address' => 'boardroom@example.com',
+        'user_id' => $this->user->id,
+        'workspace_id' => $this->workspace->id,
+        'calendar_id' => $calendar->id,
+        'name' => 'Boardroom',
+    ]);
+
+    Http::fake([
+        'graph.microsoft.com/v1.0/places/*' => Http::response(['value' => [
+            ['emailAddress' => 'Boardroom@example.com', 'displayName' => 'Boardroom'],
+        ]]),
+        'graph.microsoft.com/*' => Http::response(['value' => []]),
+    ]);
+
+    $this->actingAs($this->user)
+        ->getJson(route('setup.first-display.resources', ['provider' => 'outlook', 'account' => $this->account->id]))
+        ->assertOk()
+        ->assertJsonCount(1, 'rooms');
 });

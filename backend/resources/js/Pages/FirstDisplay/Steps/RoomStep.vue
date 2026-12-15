@@ -121,10 +121,11 @@ async function lookup() {
         } else {
             const id = data.room.id.toLowerCase();
             const existing = rooms.value.find((r) => r.id.toLowerCase() === id);
-            if (!existing) rooms.value = [data.room, ...rooms.value];
+            const room = existing ?? { ...data.room, added: true };
+            if (!existing) rooms.value = [room, ...rooms.value];
             filter.value = 'all';
             search.value = '';
-            pick({ ...(existing ?? data.room), kind: 'room' });
+            pick({ ...room, kind: 'room' });
             lookupOpen.value = false;
             lookupEmail.value = '';
         }
@@ -230,6 +231,7 @@ onMounted(() => {
                                 <span class="truncate font-semibold">{{ item.name }}</span>
                                 <span v-if="item.detail" class="truncate text-xs text-muted">{{ item.detail }}</span>
                             </span>
+                            <Chip v-if="item.added" tone="neutral" class="flex-none">Added by email</Chip>
                             <Chip :tone="item.kind === 'room' ? 'info' : 'neutral'" class="flex-none">{{ item.kind === 'room' ? 'Room' : 'Calendar' }}</Chip>
                         </button>
                     </li>
