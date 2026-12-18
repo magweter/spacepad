@@ -31,9 +31,9 @@ class RenewEventSubscriptions extends Command
     protected $description = 'Renew all expired event subscriptions';
 
     /**
-     * A live Outlook subscription is extended (PATCH) once it has less than this left. With a
-     * three-hour lifetime that is a PATCH about every two hours, and a failed one has the rest of
-     * this hour of every-minute runs to succeed before the subscription would lapse.
+     * A live Outlook subscription is extended (PATCH) once it has less than this left: about once a
+     * day with a 24-hour lifetime, and a failed PATCH has the rest of this hour of every-minute runs
+     * to succeed before the subscription would lapse.
      */
     private const OUTLOOK_RENEW_BEFORE_MINUTES = 60;
 
@@ -227,7 +227,7 @@ class RenewEventSubscriptions extends Command
         } catch (\Exception $e) {
             // Token refresh or network failure — still clean up the DB record and
             // create a fresh subscription. The orphaned Microsoft subscription will
-            // expire on its own within 3 hours.
+            // expire on its own within a day.
             logger()->warning('Failed to delete expired Outlook subscription from Microsoft, continuing with renewal', [
                 'display_id' => $display->id,
                 'subscription_id' => $eventSubscription->id,

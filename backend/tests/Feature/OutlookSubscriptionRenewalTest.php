@@ -16,8 +16,8 @@ use Illuminate\Support\Facades\Http;
 uses(RefreshDatabase::class);
 
 /*
- * Outlook subscriptions live three hours. They used to be deleted and created again once expired,
- * leaving a gap without webhooks each time. Now a live one is extended with a PATCH in its last
+ * Outlook subscriptions live a day. They used to live three hours and be deleted and created again
+ * once expired, leaving a gap without webhooks each time. Now a live one is extended with a PATCH in its last
  * hour, keeping its ID; only an expired or unknown one is replaced.
  */
 
@@ -77,8 +77,8 @@ it('extends an outlook subscription in its last hour, keeping its id', function 
 
     $subscription->refresh();
     expect($subscription->subscription_id)->toBe('existing')
-        ->and(Carbon::parse($subscription->expiration)->isAfter(now()->addHours(2)->addMinutes(55)))->toBeTrue()
-        ->and(Carbon::parse($subscription->expiration)->isBefore(now()->addHours(3)->addMinute()))->toBeTrue();
+        ->and(Carbon::parse($subscription->expiration)->isAfter(now()->addHours(23)->addMinutes(55)))->toBeTrue()
+        ->and(Carbon::parse($subscription->expiration)->isBefore(now()->addHours(24)->addMinute()))->toBeTrue();
 
     Http::assertSent(fn (Request $request) => $request->method() === 'PATCH'
         && str_ends_with($request->url(), '/subscriptions/existing'));
@@ -146,14 +146,14 @@ it('replaces an outlook subscription that has already expired, without a patch',
     expect($display->eventSubscriptions()->pluck('subscription_id')->all())->toBe(['new-subscription']);
 });
 
-it('still creates outlook subscriptions for three hours', function () {
+it('creates outlook subscriptions for a day', function () {
     renewalFakeGraph();
     [$account, $display] = renewalOutlookDisplay();
 
     $subscription = app(OutlookService::class)->createEventSubscriptionByCalendar($account, $display, 'calendar-id');
 
-    expect(Carbon::parse($subscription->expiration)->isBefore(now()->addHours(3)->addMinute()))->toBeTrue()
-        ->and(Carbon::parse($subscription->expiration)->isAfter(now()->addHours(2)->addMinutes(55)))->toBeTrue();
+    expect(Carbon::parse($subscription->expiration)->isBefore(now()->addHours(24)->addMinute()))->toBeTrue()
+        ->and(Carbon::parse($subscription->expiration)->isAfter(now()->addHours(23)->addMinutes(55)))->toBeTrue();
 });
 
 it('does not touch a google channel before it has expired', function () {

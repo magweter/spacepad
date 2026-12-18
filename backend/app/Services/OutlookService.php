@@ -19,11 +19,11 @@ use Illuminate\Support\Facades\Http;
 class OutlookService
 {
     /**
-     * How long a Graph subscription on calendar events lives. Kept short on purpose: renewing also
-     * refreshes the token Graph uses to deliver to our endpoint, and Graph only retries a delivery
-     * for four hours once that token has expired.
+     * How long a Graph subscription on calendar events lives before it is extended again. Graph
+     * allows up to seven days for events; a day keeps the renewal rare while a subscription that
+     * stops being renewed (an account that went away, a scheduler that is down) still lapses soon.
      */
-    public const SUBSCRIPTION_LIFETIME_HOURS = 3;
+    public const SUBSCRIPTION_LIFETIME_HOURS = 24;
 
     /** renewEventSubscription(): extended, the subscription keeps its ID. */
     public const RENEW_EXTENDED = 'extended';
