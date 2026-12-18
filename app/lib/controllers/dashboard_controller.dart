@@ -198,27 +198,32 @@ class DashboardController extends GetxController {
   // off once instead of leaving the last colour burning.
   bool _ledDriven = false;
 
-  /// Keeps the LED strips (Philips SICP displays) in step with the room state.
+  /// Keeps the LED strips (Philips SICP displays, Qbic panels) in step with the room state.
   ///
-  /// Runs on every clock tick; LedService only talks to the display when the colour changes.
+  /// Runs on every clock tick; LedService filters out repeated requests.
   void syncLed() {
     // A paused display says nothing about the room, so the strips go off too.
-    final enabled = (globalSettings.value?.ledEnabled ?? false) && displayBlock.value == null;
+    final enabled =
+        (globalSettings.value?.ledEnabled ?? false) && displayBlock.value == null;
+    final password = globalSettings.value?.ledPassword;
 
     if (!enabled) {
       if (_ledDriven) {
         _ledDriven = false;
-        LedService.instance.apply(LedColor.off);
+        LedService.instance.apply(LedColor.off, password: password);
       }
       return;
     }
 
     _ledDriven = true;
-    LedService.instance.apply(LedService.colorFor(
-      reserved: isReserved,
-      transitioning: isTransitioning,
-      checkInActive: isCheckInActive,
-    ));
+    LedService.instance.apply(
+      LedService.colorFor(
+        reserved: isReserved,
+        transitioning: isTransitioning,
+        checkInActive: isCheckInActive,
+      ),
+      password: password,
+    );
   }
 
   String get roomName {
@@ -502,7 +507,8 @@ class DashboardController extends GetxController {
     // Neutral on the room picker: the strips no longer say anything about a room.
     if (_ledDriven) {
       _ledDriven = false;
-      LedService.instance.apply(LedColor.white);
+      LedService.instance
+          .apply(LedColor.white, password: globalSettings.value?.ledPassword);
     }
 
     Get.offAll(() => const DisplayPage());

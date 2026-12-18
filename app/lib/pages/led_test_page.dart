@@ -7,7 +7,8 @@ import 'package:spacepad/models/led_color.dart';
 import 'package:spacepad/theme.dart';
 import 'package:tailwind_components/tailwind_components.dart';
 
-/// Test page for the LED strips on Philips displays (SICP). Only reachable in a LED test build.
+/// Test page for the LED strips on Philips displays (SICP) and Qbic panels. Only reachable in a LED
+/// test build.
 class LedTestPage extends StatelessWidget {
   const LedTestPage({super.key});
 
@@ -111,15 +112,47 @@ class LedTestPage extends StatelessWidget {
     return _panel(
       'led_connection'.tr,
       [
-        Row(
+        Text('led_type'.tr, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+        const SizedBox(height: 6),
+        Obx(() => Row(
           children: [
-            Expanded(flex: 3, child: _field('led_address'.tr, controller.host, TextInputType.url)),
-            const SizedBox(width: 10),
-            Expanded(flex: 1, child: _field('led_port'.tr, controller.port, TextInputType.number, digitsOnly: true)),
-            const SizedBox(width: 10),
-            Expanded(flex: 1, child: _field('led_monitor_id'.tr, controller.monitorId, TextInputType.number, digitsOnly: true)),
+            for (final kind in LedHardware.values) ...[
+              if (kind != LedHardware.values.first) const SizedBox(width: 10),
+              Expanded(child: _buildHardwareButton(controller, kind)),
+            ],
           ],
-        ),
+        )),
+        const SizedBox(height: 12),
+        Obx(() => controller.hardware.value == LedHardware.qbic
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(flex: 3, child: _field('led_address'.tr, controller.qbicHost, TextInputType.url)),
+                      const SizedBox(width: 10),
+                      Expanded(flex: 1, child: _field('led_port'.tr, controller.qbicPort, TextInputType.number, digitsOnly: true)),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  _field('led_password'.tr, controller.qbicPassword, TextInputType.visiblePassword,
+                      obscure: true, hint: 'led_password_hint'.tr),
+                  if (controller.qbicLeds.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text('led_leds_found'.trParams({'leds': controller.qbicLeds.join(', ')}),
+                        style: const TextStyle(fontSize: 13, color: TWColors.gray_600)),
+                  ],
+                ],
+              )
+            : Row(
+                children: [
+                  Expanded(flex: 3, child: _field('led_address'.tr, controller.host, TextInputType.url)),
+                  const SizedBox(width: 10),
+                  Expanded(flex: 1, child: _field('led_port'.tr, controller.port, TextInputType.number, digitsOnly: true)),
+                  const SizedBox(width: 10),
+                  Expanded(flex: 1, child: _field('led_monitor_id'.tr, controller.monitorId, TextInputType.number, digitsOnly: true)),
+                ],
+              )),
         const SizedBox(height: 12),
         Obx(() => ElevatedButton(
           onPressed: controller.busy.value ? null : controller.testConnection,
@@ -127,6 +160,30 @@ class LedTestPage extends StatelessWidget {
         )),
       ],
       trailing: Obx(() => _buildConnectionBadge(controller.connection.value)),
+    );
+  }
+
+  Widget _buildHardwareButton(LedTestController controller, LedHardware kind) {
+    final selected = controller.hardware.value == kind;
+    return Material(
+      color: selected ? AppTheme.oxford : Colors.white,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        onTap: controller.busy.value ? null : () => controller.selectHardware(kind),
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          height: 44,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: AppTheme.oxford),
+          ),
+          child: Text(
+            kind == LedHardware.qbic ? 'led_type_qbic'.tr : 'led_type_philips'.tr,
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: selected ? Colors.white : AppTheme.oxford),
+          ),
+        ),
+      ),
     );
   }
 
@@ -149,7 +206,8 @@ class LedTestPage extends StatelessWidget {
     );
   }
 
-  Widget _field(String label, TextEditingController textController, TextInputType keyboard, {bool digitsOnly = false}) {
+  Widget _field(String label, TextEditingController textController, TextInputType keyboard,
+      {bool digitsOnly = false, bool obscure = false, String? hint}) {
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(10),
       borderSide: const BorderSide(color: AppTheme.oxford),
@@ -163,9 +221,13 @@ class LedTestPage extends StatelessWidget {
         TextField(
           controller: textController,
           keyboardType: keyboard,
+          obscureText: obscure,
+          autocorrect: !obscure,
+          enableSuggestions: !obscure,
           inputFormatters: digitsOnly ? [FilteringTextInputFormatter.digitsOnly] : null,
           style: const TextStyle(fontSize: 14),
           decoration: InputDecoration(
+            hintText: hint,
             contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
             border: border,
             enabledBorder: border,
@@ -250,34 +312,44 @@ class LedTestPage extends StatelessWidget {
   Widget _buildStatus(LedTestController controller) {
     return _panel('led_read_status'.tr, [
       Obx(() {
-        final state = controller.reportedState.value;
+        final states = controller.reportedStates;
         final error = controller.reportedError.value;
-        if (state == null && error.isEmpty) return const SizedBox.shrink();
+        if (states.isEmpty && error.isEmpty) return const SizedBox.shrink();
 
         return Padding(
           padding: const EdgeInsets.only(bottom: 12),
-          child: Row(
-            children: [
-              if (state != null) ...[
-                Container(
-                  width: 20,
-                  height: 20,
-                  decoration: BoxDecoration(
-                    color: state.on ? Color.fromARGB(255, state.r, state.g, state.b) : Colors.black,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: TWColors.gray_300),
-                  ),
+          child: states.isEmpty
+              ? Text(error, style: const TextStyle(fontSize: 14, color: TWColors.red_600))
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final entry in states.entries)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 20,
+                              height: 20,
+                              decoration: BoxDecoration(
+                                color: entry.value.on ? Color.fromARGB(255, entry.value.r, entry.value.g, entry.value.b) : Colors.black,
+                                shape: BoxShape.circle,
+                                border: Border.all(color: TWColors.gray_300),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                '${entry.key.isEmpty ? '' : '${entry.key}: '}'
+                                '${entry.value.on ? 'led_status_on'.trParams({'color': entry.value.hex}) : 'led_status_off'.tr}',
+                                style: const TextStyle(fontSize: 14),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
                 ),
-                const SizedBox(width: 10),
-              ],
-              Expanded(
-                child: Text(
-                  state == null ? error : (state.on ? 'led_status_on'.trParams({'color': state.hex}) : 'led_status_off'.tr),
-                  style: TextStyle(fontSize: 14, color: state == null ? TWColors.red_600 : null),
-                ),
-              ),
-            ],
-          ),
         );
       }),
       Obx(() => ElevatedButton(
@@ -318,9 +390,9 @@ class LedTestPage extends StatelessWidget {
                       '${entry.timeLabel}  ${entry.action}: ${entry.result}',
                       style: TextStyle(fontSize: 13, color: entry.ok ? TWColors.gray_900 : TWColors.red_600),
                     ),
-                    if (entry.tx.isNotEmpty)
+                    if (entry.detail.isNotEmpty)
                       Text(
-                        'TX ${entry.tx}   RX ${entry.rx.isEmpty ? '-' : entry.rx}',
+                        entry.detail,
                         style: const TextStyle(fontSize: 11, fontFamily: 'monospace', color: TWColors.gray_500),
                       ),
                   ],
