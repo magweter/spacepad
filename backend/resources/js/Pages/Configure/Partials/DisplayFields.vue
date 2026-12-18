@@ -52,7 +52,7 @@ const timelineHelp = (value) => timelineOptions.find((o) => o.value === value)?.
                 </label>
                 <p class="text-xs text-muted">
                     Spacepad sets the LED colour through the panel's built-in settings API, which asks for the
-                    panel's admin password. Philips displays don't need a password.
+                    panel's admin password.
                 </p>
                 <p class="text-xs text-muted">
                     {{ hasProfile
