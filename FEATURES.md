@@ -15,7 +15,8 @@ A privacy-focused room display app that shows real-time room availability, synce
   Rooms added this way stay in the room list afterwards, marked "Added by email"
 - **Google** — Workspace via OAuth or service account with domain-wide delegation; read-only or read/write.
   A personal Google account connects too and shows its own calendars (no rooms)
-- **CalDAV** — generic CalDAV support for self-hosted and third-party calendar servers
+- **CalDAV** — generic CalDAV support for self-hosted and third-party calendar servers. Connect
+  using the CalDAV server address or a room's CalDAV principal URL to discover its calendars.
 - Real-time sync with webhook-based push updates
 - The calendar's own free/busy flag decides what blocks the room: events marked "free" (Outlook "Show as: Free", Google "Show as available", CalDAV `TRANSP:TRANSPARENT`) never do
 - All-day events block the room for the whole day, from midnight to midnight on the tablet's own clock, including multi-day events. Can be turned off per display
