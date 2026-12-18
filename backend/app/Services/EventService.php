@@ -1452,16 +1452,29 @@ class EventService
             // The same key and lifetime getEventsForDisplay() reads and writes.
             $subscribed = $display->event_subscriptions_count > 0;
 
+            // A booking or cancellation that clears the cache while this is fetching must win:
+            // what this fetched was read before that change and would otherwise put it back.
+            $generation = Cache::get($this->cacheGenerationKey($display));
+
             try {
+                $events = $this->getAllEvents($display);
+
+                if (Cache::get($this->cacheGenerationKey($display)) !== $generation) {
+                    return;
+                }
+
                 Cache::put(
                     $subscribed ? $display->getEventsCacheKey() : $display->getEventsCacheKey().':fallback',
-                    $this->getAllEvents($display),
+                    $events,
                     $this->jitteredCacheTtl($subscribed ? 15 : 2)
                 );
             } catch (\Throwable $e) {
                 // Rather an empty cache, and a tablet fetching for itself, than stale events
-                // that could sit there for the full TTL.
-                report($e);
+                // that could sit there for the full TTL. A calendar that cannot be read is the
+                // customer's to reconnect (the portal says so), so that is not reported.
+                if (! $e instanceof CalendarUnavailable) {
+                    report($e);
+                }
                 $this->clearEventsCache($display);
             }
         });
@@ -1472,8 +1485,18 @@ class EventService
      */
     private function clearEventsCache(Display $display): void
     {
+        Cache::put($this->cacheGenerationKey($display), (string) Str::uuid(), now()->addHour());
         Cache::forget($display->getEventsCacheKey());
         Cache::forget($display->getEventsCacheKey().':fallback');
+    }
+
+    /**
+     * Changes each time the display's event cache is cleared, so a refresh that was already
+     * fetching can tell that what it read is older than the clear.
+     */
+    private function cacheGenerationKey(Display $display): string
+    {
+        return $display->getEventsCacheKey().':generation';
     }
 
     /**

@@ -16,6 +16,10 @@ use Illuminate\Support\Carbon;
 
 uses(RefreshDatabase::class);
 
+afterEach(function () {
+    Carbon::setTestNow();
+});
+
 /*
  * Booking and cancelling on a Google calendar used to poll Google until the change showed up
  * (up to five tries with 0.5 to 4 s pauses), all inside the tablet's request. A new booking is
@@ -34,6 +38,9 @@ function googleEvent(string $id, Carbon $start, string $summary = 'Meeting'): Go
 }
 
 beforeEach(function () {
+    // Mid-day, so events a few minutes ahead stay on the server's day the display is clamped to.
+    Carbon::setTestNow(Carbon::today()->setTime(12, 0));
+
     config(['services.events.cache_enabled' => true]);
 
     $this->user = User::factory()->create();

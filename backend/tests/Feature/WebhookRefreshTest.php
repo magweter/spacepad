@@ -185,3 +185,35 @@ it('ignores the sync message google sends for a new channel', function () {
     expect(Cache::get($this->cacheKey))->toEqual(collect(['old']))
         ->and(Cache::has($this->cacheKey.':refresh-pending'))->toBeFalse();
 });
+
+it('empties the cache instead of caching no meetings when the calendar cannot be read', function () {
+    $outlook = Mockery::mock(OutlookService::class);
+    $outlook->shouldReceive('fetchEventsByUser')->once()->andThrow(new Exception('Graph is down', 503));
+    $this->app->instance(OutlookService::class, $outlook);
+
+    app(EventService::class)->refreshAfterWebhook($this->display);
+    runDeferred();
+
+    // An empty list would read on the tablet as a free room; with nothing cached the next poll
+    // asks the calendar itself.
+    expect(Cache::has($this->cacheKey))->toBeFalse();
+});
+
+it('does not put back events fetched before a booking cleared the cache', function () {
+    $service = null;
+    $outlook = Mockery::mock(OutlookService::class);
+    $outlook->shouldReceive('fetchEventsByUser')->once()->andReturnUsing(function () use (&$service) {
+        // A booking or cancellation lands while the refresh is fetching, and clears the cache.
+        $display = $this->display;
+        (fn () => $this->clearEventsCache($display))->call($service);
+
+        return [graphEvent('before-booking', 'Read before the booking')];
+    });
+    $this->app->instance(OutlookService::class, $outlook);
+    $service = app(EventService::class);
+
+    $service->refreshAfterWebhook($this->display);
+    runDeferred();
+
+    expect(Cache::has($this->cacheKey))->toBeFalse();
+});
