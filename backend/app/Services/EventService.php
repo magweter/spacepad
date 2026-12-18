@@ -362,10 +362,8 @@ class EventService
                         ]);
                     });
 
-                    // Wait for Google Calendar API to reflect the change (with retry logic)
-                    if ($calendar->google_account_id) {
-                        $this->waitForEventInApi($calendar, $externalEventId, $start, $end, true);
-                    }
+                    // No need to wait for Google to list the new event: the DB row above is merged
+                    // into what the display shows (getAllEvents), whether Google returns it yet or not.
 
                     return $event;
                 } catch (Exception $e) {
@@ -1065,11 +1063,11 @@ class EventService
                         $this->caldavService->deleteEvent($calendar->caldavAccount, $calendar->calendar_id, $event->external_id);
                     }
 
+                    // A provider can keep listing a deleted event for a moment (Google does). Hide it
+                    // instead of waiting for that to pass: once the row below is cancelled it no longer
+                    // matches, and would otherwise come back as an ordinary external event.
+                    $this->markEventReleased($display->id, $event->external_id, Carbon::parse($event->end));
                     $this->clearEventsCache($display);
-
-                    if ($calendar->google_account_id) {
-                        $this->waitForEventInApi($calendar, $event->external_id, $event->start, $event->end, false);
-                    }
 
                     $event->update(['status' => EventStatus::CANCELLED]);
 
@@ -1122,6 +1120,9 @@ class EventService
                     } elseif ($calendar->caldav_account_id) {
                         $this->caldavService->deleteEvent($calendar->caldavAccount, $calendar->calendar_id, $externalId);
                     }
+
+                    // The provider can keep listing it for a moment after the delete; hide it meanwhile.
+                    $this->markEventReleased($display->id, $externalId);
                     $this->clearEventsCache($display);
 
                     return;
@@ -1408,68 +1409,75 @@ class EventService
     }
 
     /**
-     * Wait for an event to appear or disappear in Google Calendar API.
-     * Retries with exponential backoff to handle Google's eventual consistency.
+     * A calendar told us (by webhook) that a display's events changed: refetch them after the
+     * response has gone out, instead of emptying the cache.
+     *
+     * Emptying it made the next tablet to poll do the calendar call inside its own request, which
+     * is where the multi-second requests came from. Now the tablet keeps getting the events it
+     * had until the new ones are in, and nobody waits on the calendar.
+     *
+     * Notifications come in bursts (one change often sends several, and one webhook can carry
+     * many for the same room), so a refresh that is already waiting to run absorbs the rest. The
+     * flag is dropped as the refresh starts, so a change that lands while it is fetching still
+     * gets a refresh of its own.
      */
-    private function waitForEventInApi(Calendar $calendar, string $externalEventId, Carbon $start, Carbon $end, bool $shouldExist): void
+    public function refreshAfterWebhook(Display $display): void
     {
-        if (! $calendar->google_account_id || ! $calendar->googleAccount) {
-            return; // Only wait for Google Calendar API
+        if (! config('services.events.cache_enabled')) {
+            return;
         }
 
-        $maxAttempts = 5;
-        $baseDelay = 0.5; // Start with 500ms
+        $pendingKey = $display->getEventsCacheKey().':refresh-pending';
 
-        for ($attempt = 1; $attempt <= $maxAttempts; $attempt++) {
-            try {
-                $googleEvents = $this->googleService->fetchEvents(
-                    $calendar->googleAccount,
-                    $calendar->calendar_id,
-                    $start->copy()->subHours(1),
-                    $end->copy()->addHours(1)
-                );
+        // add() only succeeds for the first caller; the TTL frees the flag if a refresh never runs.
+        if (! Cache::add($pendingKey, true, 60)) {
+            return;
+        }
 
-                $eventExists = false;
-                foreach ($googleEvents as $googleEvent) {
-                    if ($googleEvent->getId() === $externalEventId) {
-                        $eventExists = true;
-                        break;
-                    }
-                }
+        $displayId = $display->id;
 
-                if ($eventExists === $shouldExist) {
-                    return;
-                }
+        defer(function () use ($displayId, $pendingKey) {
+            Cache::forget($pendingKey);
 
-                if ($attempt === $maxAttempts) {
-                    logger()->warning('Event state in Google API did not match expected state after retries', [
-                        'external_event_id' => $externalEventId,
-                        'expected_exists' => $shouldExist,
-                        'actual_exists' => $eventExists,
-                        'attempts' => $maxAttempts,
-                    ]);
+            $display = Display::query()
+                ->withCount(['eventSubscriptions' => function ($query) {
+                    $query->where('subscription_id', 'not like', 'pending_%');
+                }])
+                ->find($displayId);
 
-                    return;
-                }
-
-                $delay = $baseDelay * pow(2, $attempt - 1);
-                usleep((int) ($delay * 1000000));
-
-            } catch (Exception $e) {
-                logger()->warning('Error checking event in Google API during wait', [
-                    'error' => $e->getMessage(),
-                    'external_event_id' => $externalEventId,
-                    'attempt' => $attempt,
-                ]);
-
-                if ($attempt === $maxAttempts) {
-                    return;
-                }
-
-                $delay = $baseDelay * pow(2, $attempt - 1);
-                usleep((int) ($delay * 1000000));
+            if (! $display) {
+                return;
             }
-        }
+
+            // The same key and lifetime getEventsForDisplay() reads and writes.
+            $subscribed = $display->event_subscriptions_count > 0;
+
+            // A booking or cancellation that clears the cache while this is fetching must win:
+            // what this fetched was read before that change and would otherwise put it back.
+            $generation = Cache::get($this->cacheGenerationKey($display));
+
+            try {
+                $events = $this->getAllEvents($display);
+
+                if (Cache::get($this->cacheGenerationKey($display)) !== $generation) {
+                    return;
+                }
+
+                Cache::put(
+                    $subscribed ? $display->getEventsCacheKey() : $display->getEventsCacheKey().':fallback',
+                    $events,
+                    $this->jitteredCacheTtl($subscribed ? 15 : 2)
+                );
+            } catch (\Throwable $e) {
+                // Rather an empty cache, and a tablet fetching for itself, than stale events
+                // that could sit there for the full TTL. A calendar that cannot be read is the
+                // customer's to reconnect (the portal says so), so that is not reported.
+                if (! $e instanceof CalendarUnavailable) {
+                    report($e);
+                }
+                $this->clearEventsCache($display);
+            }
+        });
     }
 
     /**
@@ -1477,8 +1485,18 @@ class EventService
      */
     private function clearEventsCache(Display $display): void
     {
+        Cache::put($this->cacheGenerationKey($display), (string) Str::uuid(), now()->addHour());
         Cache::forget($display->getEventsCacheKey());
         Cache::forget($display->getEventsCacheKey().':fallback');
+    }
+
+    /**
+     * Changes each time the display's event cache is cleared, so a refresh that was already
+     * fetching can tell that what it read is older than the clear.
+     */
+    private function cacheGenerationKey(Display $display): string
+    {
+        return $display->getEventsCacheKey().':generation';
     }
 
     /**

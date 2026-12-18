@@ -95,3 +95,18 @@ test('consent granted in a different tenant than the account belongs to is refus
 
     expect($account->fresh()->booking_method)->toBe(OutlookBookingMethod::USER_ACCOUNT);
 });
+
+test('a granted consent drops the app-only token cached from before it', function () {
+    $account = consentAccount();
+    $nonce = consentNonceFor($account);
+
+    // A token issued before the consent carries the old permissions; bookings must not reuse it.
+    $service = app(\App\Services\OutlookService::class);
+    $cacheKey = (fn () => $this->appOnlyTokenCacheKey($account->tenant_id))->call($service);
+    Cache::put($cacheKey, 'token-from-before-consent', 3600);
+
+    $this->get('/outlook-accounts/callback?admin_consent=True&state='.$nonce.'&tenant='.$account->tenant_id)
+        ->assertOk();
+
+    expect(Cache::has($cacheKey))->toBeFalse();
+});

@@ -15,11 +15,29 @@ use App\Models\Workspace;
 use Exception;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
 class OutlookService
 {
+    /**
+     * How long a Graph subscription on calendar events lives before it is extended again. Graph
+     * allows up to seven days for events; six hours keeps renewals to a few a day while a
+     * subscription that stops being renewed (an account that went away, a scheduler that is down)
+     * lapses soon.
+     */
+    public const SUBSCRIPTION_LIFETIME_HOURS = 6;
+
+    /** renewEventSubscription(): extended, the subscription keeps its ID. */
+    public const RENEW_EXTENDED = 'extended';
+
+    /** renewEventSubscription(): Graph no longer knows the subscription; only a new one will do. */
+    public const RENEW_GONE = 'gone';
+
+    /** renewEventSubscription(): failed for another reason (network, throttling, 5xx); try again later. */
+    public const RENEW_FAILED = 'failed';
+
     const OAUTH_SCOPES_READ = 'openid email profile offline_access User.Read Calendars.Read.Shared Place.Read.All';
 
     const OAUTH_SCOPES_WRITE = 'openid email profile offline_access User.Read Calendars.ReadWrite.Shared Calendars.Read.Shared Place.Read.All';
@@ -104,11 +122,36 @@ class OutlookService
     }
 
     /**
+     * Drop the cached app-only token of a tenant. A token carries the permissions the app had when
+     * it was issued, so after an admin (re)grants consent the next booking must not reuse an older
+     * one, or it fails with ErrorAccessDenied until that token runs out.
+     */
+    public function forgetAppOnlyToken(string $tenantId): void
+    {
+        Cache::forget($this->appOnlyTokenCacheKey($tenantId));
+    }
+
+    private function appOnlyTokenCacheKey(string $tenantId): string
+    {
+        return 'outlook:app-only-token:'.sha1($this->clientId.'|'.$tenantId);
+    }
+
+    /**
      * Obtain an app-only (client credentials) access token for the given tenant.
      * Used for admin-consent room bookings that write directly to the room mailbox.
      */
     private function getAppOnlyToken(string $tenantId): string
     {
+        // The token endpoint takes one to two seconds to answer, and this runs inside a tablet's
+        // request on every cache miss. A token is valid for about an hour, so keep it per tenant
+        // and ask for a new one a few minutes before it runs out.
+        $cacheKey = $this->appOnlyTokenCacheKey($tenantId);
+
+        $cached = Cache::get($cacheKey);
+        if (is_string($cached) && $cached !== '') {
+            return $cached;
+        }
+
         $response = Http::asForm()->post(
             "https://login.microsoftonline.com/{$tenantId}/oauth2/v2.0/token",
             [
@@ -123,6 +166,11 @@ class OutlookService
 
         if (! $response->successful() || empty($data['access_token'])) {
             throw new Exception('Failed to obtain app-only token: '.($data['error_description'] ?? $response->body()));
+        }
+
+        $ttl = (int) ($data['expires_in'] ?? 0) - 300;
+        if ($ttl > 0) {
+            Cache::put($cacheKey, $data['access_token'], $ttl);
         }
 
         return $data['access_token'];
@@ -755,7 +803,7 @@ class OutlookService
             'resource' => $resource,
             'changeType' => 'created,updated,deleted',
             'notificationUrl' => config('services.azure_ad.webhook_url'),
-            'expirationDateTime' => now()->addHours(3)->toISOString(),
+            'expirationDateTime' => now()->addHours(self::SUBSCRIPTION_LIFETIME_HOURS)->toISOString(),
             'includeResourceData' => 'false',
         ];
 
@@ -817,6 +865,54 @@ class OutlookService
         logger()->info('Outlook subscription created', ['subscription_id' => Arr::get($responseBody, 'id')]);
 
         return $eventSubscription;
+    }
+
+    /**
+     * Push a live subscription's expiry out again with a PATCH. It keeps its ID, so there is no
+     * moment without a subscription, and Graph skips the validation round trip a new one needs.
+     *
+     * Returns RENEW_GONE only when Graph says it no longer knows the subscription (404); then a
+     * new one has to be created. Any other failure returns RENEW_FAILED: the subscription is
+     * still live, so the caller keeps it and tries again on a later run.
+     */
+    public function renewEventSubscription(OutlookAccount $outlookAccount, EventSubscription $eventSubscription): string
+    {
+        try {
+            $this->ensureAuthenticated($outlookAccount);
+
+            $expiration = now()->addHours(self::SUBSCRIPTION_LIFETIME_HOURS);
+            $response = Http::withToken($outlookAccount->token)
+                ->patch("https://graph.microsoft.com/v1.0/subscriptions/{$eventSubscription->subscription_id}", [
+                    'expirationDateTime' => $expiration->toISOString(),
+                ]);
+        } catch (Exception $e) {
+            logger()->warning('Extending Outlook subscription failed', [
+                'subscription_id' => $eventSubscription->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return self::RENEW_FAILED;
+        }
+
+        if ($response->status() === 404) {
+            return self::RENEW_GONE;
+        }
+
+        if ($response->failed()) {
+            logger()->warning('Extending Outlook subscription failed', [
+                'subscription_id' => $eventSubscription->id,
+                'status' => $response->status(),
+                'error' => Arr::get($response->json() ?? [], 'error.message'),
+            ]);
+
+            return self::RENEW_FAILED;
+        }
+
+        $eventSubscription->update([
+            'expiration' => Carbon::parse($response->json('expirationDateTime') ?? $expiration),
+        ]);
+
+        return self::RENEW_EXTENDED;
     }
 
     /**

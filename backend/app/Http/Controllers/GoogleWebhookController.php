@@ -2,33 +2,32 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\EventSubscription;
+use App\Services\EventService;
+use App\Services\GoogleService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Support\Arr;
-use App\Services\GoogleService;
-use App\Models\EventSubscription;
 
 class GoogleWebhookController extends Controller
 {
-    public function __construct(protected GoogleService $googleService)
-    {
-    }
+    public function __construct(
+        protected GoogleService $googleService,
+        protected EventService $eventService,
+    ) {}
 
     /**
      * Handle incoming notifications from Google Calendar API.
-     *
-     * @param Request $request
-     * @return Response
      */
     public function handleNotification(Request $request): Response
     {
         $subscriptionId = $request->header('X-Goog-Channel-ID');
-        
+
         // Security: Require subscription ID header
         if (empty($subscriptionId)) {
             logger()->warning('Google webhook received without subscription ID', [
                 'ip' => $request->ip(),
             ]);
+
             return response('Invalid request', 400);
         }
 
@@ -42,19 +41,25 @@ class GoogleWebhookController extends Controller
             ->where('subscription_id', $subscriptionId)
             ->first();
 
-        if (!$subscription) {
+        if (! $subscription) {
             logger()->warning('Google webhook received for unknown subscription', [
                 'subscriptionId' => $subscriptionId,
                 'ip' => $request->ip(),
             ]);
+
             // Return 200 to prevent subscription enumeration, but don't process
+            return response('Notification processed', 200);
+        }
+
+        // Google confirms a new channel with a "sync" message; nothing in the calendar changed.
+        if ($request->header('X-Goog-Resource-State') === 'sync') {
             return response('Notification processed', 200);
         }
 
         $newSyncTimestamp = now();
 
-        // Clear events cache for display
-        cache()->forget($subscription->display->getEventsCacheKey());
+        // Refetch in the background; tablets keep the events they have until then
+        $this->eventService->refreshAfterWebhook($subscription->display);
 
         // Set new point to sync from
         $subscription->display->updateLastEventAt($newSyncTimestamp);
