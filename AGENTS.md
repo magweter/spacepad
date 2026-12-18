@@ -101,7 +101,7 @@ any other flags. The app then opens straight on the dashboard of that display.
 ## LED test build (Philips SICP)
 
 The live integration lives in `app/lib/services/led_service.dart` and is switched on per display with the
-"Enable device LED strips" setting (`led_enabled`, Display section). The hardware is reached through
+"Device LED strips" setting (`led_enabled`, Display section). The hardware is reached through
 a driver in `app/lib/services/led/`: Qbic panels (picked by Android manufacturer, brand or a TD-xxxx model name) use their
 local API on `localhost:8080` with the `led_password` setting (default `12345678`); everything else uses the
 same SICP service as the test page below. All share the colours in `app/lib/models/led_color.dart`.
