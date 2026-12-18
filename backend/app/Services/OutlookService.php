@@ -23,10 +23,11 @@ class OutlookService
 {
     /**
      * How long a Graph subscription on calendar events lives before it is extended again. Graph
-     * allows up to seven days for events; a day keeps the renewal rare while a subscription that
-     * stops being renewed (an account that went away, a scheduler that is down) still lapses soon.
+     * allows up to seven days for events; six hours keeps renewals to a few a day while a
+     * subscription that stops being renewed (an account that went away, a scheduler that is down)
+     * lapses soon.
      */
-    public const SUBSCRIPTION_LIFETIME_HOURS = 24;
+    public const SUBSCRIPTION_LIFETIME_HOURS = 6;
 
     /** renewEventSubscription(): extended, the subscription keeps its ID. */
     public const RENEW_EXTENDED = 'extended';
@@ -121,6 +122,21 @@ class OutlookService
     }
 
     /**
+     * Drop the cached app-only token of a tenant. A token carries the permissions the app had when
+     * it was issued, so after an admin (re)grants consent the next booking must not reuse an older
+     * one, or it fails with ErrorAccessDenied until that token runs out.
+     */
+    public function forgetAppOnlyToken(string $tenantId): void
+    {
+        Cache::forget($this->appOnlyTokenCacheKey($tenantId));
+    }
+
+    private function appOnlyTokenCacheKey(string $tenantId): string
+    {
+        return 'outlook:app-only-token:'.sha1($this->clientId.'|'.$tenantId);
+    }
+
+    /**
      * Obtain an app-only (client credentials) access token for the given tenant.
      * Used for admin-consent room bookings that write directly to the room mailbox.
      */
@@ -129,7 +145,7 @@ class OutlookService
         // The token endpoint takes one to two seconds to answer, and this runs inside a tablet's
         // request on every cache miss. A token is valid for about an hour, so keep it per tenant
         // and ask for a new one a few minutes before it runs out.
-        $cacheKey = 'outlook:app-only-token:'.sha1($this->clientId.'|'.$tenantId);
+        $cacheKey = $this->appOnlyTokenCacheKey($tenantId);
 
         $cached = Cache::get($cacheKey);
         if (is_string($cached) && $cached !== '') {

@@ -254,6 +254,9 @@ class OutlookAccountsController extends Controller
             'tenant_id' => $account->tenant_id ?: $tenant,
         ]);
 
+        // A token cached from before this consent still carries the old permissions.
+        $this->outlookService->forgetAppOnlyToken($account->tenant_id);
+
         logger()->info('Admin consent granted and saved', [
             'account_id' => $account->id,
         ]);
