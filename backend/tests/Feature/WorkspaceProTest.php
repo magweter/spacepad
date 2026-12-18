@@ -130,7 +130,7 @@ test('hasProForCurrentWorkspace follows the selected workspace', function () {
     expect($member->hasProForCurrentWorkspace())->toBeFalse();
 });
 
-test('self-hosted Pro comes from the licence or a personal owner', function () {
+test('self-hosted Pro comes from the license or a personal owner', function () {
     config(['settings.is_self_hosted' => true]);
 
     [$workspace, $owner] = proWorkspaceWithMember();

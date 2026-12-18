@@ -2,16 +2,17 @@
 
 namespace App\Console\Commands;
 
+use App\Enums\AccountStatus;
 use App\Enums\DisplayStatus;
 use App\Models\Display;
 use App\Models\EventSubscription;
-use App\Models\OutlookAccount;
 use App\Models\GoogleAccount;
-use App\Services\OutlookService;
+use App\Models\OutlookAccount;
 use App\Services\GoogleService;
+use App\Services\OutlookService;
+use App\Support\SubscriptionFailure;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
-use App\Enums\AccountStatus;
 use Illuminate\Support\Str;
 
 class RenewEventSubscriptions extends Command
@@ -59,7 +60,7 @@ class RenewEventSubscriptions extends Command
             })
             ->get();
 
-        logger()->info('Renewing ' . $expiredSubscriptions->count() . ' expiring subscriptions');
+        logger()->info('Renewing '.$expiredSubscriptions->count().' expiring subscriptions');
         foreach ($expiredSubscriptions as $expiredSubscription) {
             try {
                 $display = $expiredSubscription->display;
@@ -94,7 +95,7 @@ class RenewEventSubscriptions extends Command
             ->readyForRetry()
             ->get();
 
-        logger()->info('Retrying ' . $retrySubscriptions->count() . ' failed subscriptions');
+        logger()->info('Retrying '.$retrySubscriptions->count().' failed subscriptions');
         $retrySuccessCount = 0;
         $retryFailCount = 0;
 
@@ -138,12 +139,12 @@ class RenewEventSubscriptions extends Command
             ->whereHas('calendar', function ($query) {
                 $query->where(function ($q) {
                     $q->whereHas('outlookAccount', fn ($q) => $q->where('status', AccountStatus::CONNECTED))
-                      ->orWhereHas('googleAccount', fn ($q) => $q->where('status', AccountStatus::CONNECTED));
+                        ->orWhereHas('googleAccount', fn ($q) => $q->where('status', AccountStatus::CONNECTED));
                 });
             })
             ->get();
 
-        logger()->info('Creating ' . $newDisplays->count() . ' new subscriptions');
+        logger()->info('Creating '.$newDisplays->count().' new subscriptions');
         $successCount = 0;
         $skipCount = 0;
         $failCount = 0;
@@ -153,9 +154,10 @@ class RenewEventSubscriptions extends Command
                 $calendar = $newDisplay->calendar;
 
                 // Skip if calendar is not loaded
-                if (!$calendar) {
+                if (! $calendar) {
                     logger()->warning('Display has no calendar', ['display_id' => $newDisplay->id]);
                     $skipCount++;
+
                     continue;
                 }
 
@@ -197,12 +199,6 @@ class RenewEventSubscriptions extends Command
         ]);
     }
 
-    /**
-     * @param OutlookAccount $outlookAccount
-     * @param Display $display
-     * @param EventSubscription $eventSubscription
-     * @param OutlookService $outlookService
-     */
     private function renewOutlookEventSubscription(OutlookAccount $outlookAccount, Display $display, EventSubscription $eventSubscription, OutlookService $outlookService): void
     {
         // Still live: extend it in place, so the display is never without webhooks. Only when
@@ -239,12 +235,6 @@ class RenewEventSubscriptions extends Command
         $this->createOutlookEventSubscription($outlookAccount, $display, $outlookService);
     }
 
-    /**
-     * @param GoogleAccount $googleAccount
-     * @param Display $display
-     * @param EventSubscription $eventSubscription
-     * @param GoogleService $googleService
-     */
     private function renewGoogleEventSubscription(GoogleAccount $googleAccount, Display $display, EventSubscription $eventSubscription, GoogleService $googleService): void
     {
         // Drops the local record only — the expired Google channel is already gone on their
@@ -254,18 +244,13 @@ class RenewEventSubscriptions extends Command
         $this->createGoogleEventSubscription($googleAccount, $display, $googleService);
     }
 
-    /**
-     * @param OutlookAccount $outlookAccount
-     * @param Display $display
-     * @param OutlookService $outlookService
-     * @return void
-     */
     private function createOutlookEventSubscription(OutlookAccount $outlookAccount, Display $display, OutlookService $outlookService): void
     {
         $calendar = $display->calendar;
 
-        if (!$calendar) {
+        if (! $calendar) {
             logger()->warning('Display has no calendar, skipping Outlook subscription creation', ['display_id' => $display->id]);
+
             return;
         }
 
@@ -284,14 +269,14 @@ class RenewEventSubscriptions extends Command
             // Try to create a placeholder subscription record for retry tracking
             try {
                 $subscription = EventSubscription::create([
-                    'subscription_id' => 'pending_' . $display->id . '_' . now()->timestamp,
+                    'subscription_id' => 'pending_'.$display->id.'_'.now()->timestamp,
                     'resource' => $calendar->room ? "/users/{$calendar->calendar_id}/calendar/events" : "/me/calendars/{$calendar->calendar_id}/events",
                     'expiration' => null,
                     'notification_url' => config('services.azure_ad.webhook_url'),
                     'display_id' => $display->id,
                     'outlook_account_id' => $outlookAccount->id,
                     'retry_count' => 0,
-                    'next_retry_at' => now()->addMinute(), // Retry in 1 minute
+                    'next_retry_at' => $this->firstRetryAt($e),
                 ]);
 
                 logger()->warning('Failed to create Outlook subscription, scheduled for retry', [
@@ -308,23 +293,17 @@ class RenewEventSubscriptions extends Command
                 ]);
             }
 
-            // Don't mark account or display as ERROR - let retries handle it
-            report('Error creating Outlook subscription for display ' . $display->id . ': ' . $e->getMessage());
+            // Not reported here: the retry path reports a failure that keeps coming back.
         }
     }
 
-    /**
-     * @param GoogleAccount $googleAccount
-     * @param Display $display
-     * @param GoogleService $googleService
-     * @return void
-     */
     private function createGoogleEventSubscription(GoogleAccount $googleAccount, Display $display, GoogleService $googleService): void
     {
         $calendar = $display->calendar;
 
-        if (!$calendar) {
+        if (! $calendar) {
             logger()->warning('Display has no calendar, skipping Google subscription creation', ['display_id' => $display->id]);
+
             return;
         }
 
@@ -344,14 +323,14 @@ class RenewEventSubscriptions extends Command
             // Try to create a placeholder subscription record for retry tracking
             try {
                 $subscription = EventSubscription::create([
-                    'subscription_id' => 'pending_' . $display->id . '_' . now()->timestamp,
+                    'subscription_id' => 'pending_'.$display->id.'_'.now()->timestamp,
                     'resource' => $calendar->calendar_id,
                     'expiration' => null,
                     'notification_url' => config('services.google.webhook_url'),
                     'display_id' => $display->id,
                     'google_account_id' => $googleAccount->id,
                     'retry_count' => 0,
-                    'next_retry_at' => now()->addMinute(),
+                    'next_retry_at' => $this->firstRetryAt($e),
                 ]);
 
                 logger()->warning('Failed to create Google subscription, scheduled for retry', [
@@ -368,8 +347,7 @@ class RenewEventSubscriptions extends Command
                 ]);
             }
 
-            // Don't mark account or display as ERROR - let retries handle it
-            report('Error creating Google subscription for display ' . $display->id . ': ' . $e->getMessage());
+            // Not reported here: the retry path reports a failure that keeps coming back.
         }
     }
 
@@ -384,9 +362,10 @@ class RenewEventSubscriptions extends Command
     ): bool {
         $calendar = $display->calendar;
 
-        if (!$calendar) {
+        if (! $calendar) {
             logger()->warning('Display has no calendar, deleting orphan Outlook subscription', ['display_id' => $display->id]);
             $subscription->delete();
+
             return false;
         }
 
@@ -421,15 +400,7 @@ class RenewEventSubscriptions extends Command
                 'next_retry' => $subscription->next_retry_at,
             ]);
         } catch (\Exception $e) {
-            // Increment retry and reschedule (will keep trying every 60 minutes indefinitely)
-            $subscription->incrementRetry();
-
-            logger()->warning('Outlook subscription retry failed, will retry again', [
-                'display_id' => $display->id,
-                'retry_count' => $subscription->retry_count,
-                'next_retry' => $subscription->next_retry_at,
-                'error' => $e->getMessage(),
-            ]);
+            $this->recordRetryFailure($subscription, $display, $e, 'Outlook');
         }
 
         return false;
@@ -446,9 +417,10 @@ class RenewEventSubscriptions extends Command
     ): bool {
         $calendar = $display->calendar;
 
-        if (!$calendar) {
+        if (! $calendar) {
             logger()->warning('Display has no calendar, deleting orphan Google subscription', ['display_id' => $display->id]);
             $subscription->delete();
+
             return false;
         }
 
@@ -479,20 +451,58 @@ class RenewEventSubscriptions extends Command
                 'next_retry' => $subscription->next_retry_at,
             ]);
         } catch (\Exception $e) {
-            // Increment retry and reschedule (will keep trying every 60 minutes indefinitely)
-            $subscription->incrementRetry();
+            $this->recordRetryFailure($subscription, $display, $e, 'Google');
+        }
 
-            logger()->error('Google subscription retry failed, will retry again', [
+        return false;
+    }
+
+    /**
+     * When a placeholder for a failed subscription is first retried. A permanent failure
+     * (the calendar is gone) waits a day; anything else is retried in a minute.
+     */
+    private function firstRetryAt(\Throwable $e): Carbon
+    {
+        return SubscriptionFailure::isPermanent($e)
+            ? now()->addHours(SubscriptionFailure::PERMANENT_RETRY_HOURS)
+            : now()->addMinute();
+    }
+
+    /**
+     * A retry failed. A permanent failure backs off to once a day and is not reported: the
+     * customer has to reconnect the calendar. A transient one follows the retry schedule and
+     * is reported once, when it has kept failing for REPORT_AFTER_RETRIES retries.
+     */
+    private function recordRetryFailure(EventSubscription $subscription, Display $display, \Throwable $e, string $provider): void
+    {
+        if (SubscriptionFailure::isPermanent($e)) {
+            $subscription->update([
+                'retry_count' => $subscription->retry_count + 1,
+                'last_retry_at' => now(),
+                'next_retry_at' => now()->addHours(SubscriptionFailure::PERMANENT_RETRY_HOURS),
+            ]);
+
+            logger()->warning("{$provider} subscription cannot be created: the calendar is gone or out of reach", [
                 'display_id' => $display->id,
                 'retry_count' => $subscription->retry_count,
                 'next_retry' => $subscription->next_retry_at,
                 'error' => $e->getMessage(),
             ]);
 
-            // Report to Sentry for tracking
-            report($e);
+            return;
         }
 
-        return false;
+        $subscription->incrementRetry();
+
+        logger()->warning("{$provider} subscription retry failed, will retry again", [
+            'display_id' => $display->id,
+            'retry_count' => $subscription->retry_count,
+            'next_retry' => $subscription->next_retry_at,
+            'error' => $e->getMessage(),
+        ]);
+
+        if ($subscription->retry_count === SubscriptionFailure::REPORT_AFTER_RETRIES) {
+            report($e);
+        }
     }
 }

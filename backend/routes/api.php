@@ -10,12 +10,12 @@ use App\Http\Controllers\OutlookWebhookController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('auth')->group(function () {
-    Route::post('login', [AuthController::class, 'login']);
+    Route::post('login', [AuthController::class, 'login'])->middleware('throttle:device_pairing');
 });
 
 Route::middleware(['auth:sanctum', 'user.update-last-activity'])->group(function () {
     Route::get('devices/me', [DeviceController::class, 'me']);
-    Route::put('devices/display', [DeviceController::class, 'changeDisplay']); # Deprecated > v1.2.0
+    Route::put('devices/display', [DeviceController::class, 'changeDisplay']); // Deprecated > v1.2.0
 
     Route::get('displays', [DisplayController::class, 'index']);
     Route::get('displays/{display}/data', [DisplayController::class, 'getData']);
@@ -25,14 +25,14 @@ Route::middleware(['auth:sanctum', 'user.update-last-activity'])->group(function
     Route::post('displays/{display}/events/{eventId}/extend', [DisplayController::class, 'extend']);
     Route::delete('displays/{display}/events/{eventId}', [DisplayController::class, 'cancel']);
 
-    Route::get('events', [EventController::class, 'index']); # Deprecated > v1.2.0
-    
+    Route::get('events', [EventController::class, 'index']); // Deprecated > v1.2.0
+
     // Display image serving for mobile app
     Route::get('displays/{display}/images/{type}', [DisplayController::class, 'serveImage']);
 });
 
-// Webhook endpoints with rate limiting (300 requests per minute per IP)
-Route::middleware(['throttle:300,1'])->group(function () {
+// Webhook endpoints, 300 requests per minute per IP; validation checks are not limited.
+Route::middleware(['throttle:webhooks'])->group(function () {
     Route::post('webhook/outlook', [OutlookWebhookController::class, 'handleNotification']);
     Route::post('webhook/google', [GoogleWebhookController::class, 'handleNotification']);
 });

@@ -11,6 +11,7 @@ use App\Services\CalDAVService;
 use App\Services\FunnelTracking;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Facade;
+use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\GoogleTagManager\GoogleTagManagerFacade;
 
 uses(RefreshDatabase::class);
@@ -161,14 +162,14 @@ test('connecting a calendar account reports a milestone, for the first one only'
         'password' => 'secret',
     ]);
 
-    $connect('first@example.com')->assertRedirect(route('dashboard'));
+    $connect('first@example.com')->assertRedirect(route('calendars.index'));
 
     nextRequest();
     $this->get(route('dashboard'))->assertSee('calendar_connected', false);
 
     // A second account is not a funnel step: they are already past it.
     nextRequest();
-    $connect('second@example.com')->assertRedirect(route('dashboard'));
+    $connect('second@example.com')->assertRedirect(route('calendars.index'));
 
     nextRequest();
     $this->get(route('dashboard'))->assertDontSee('calendar_connected', false);
@@ -233,3 +234,30 @@ function gtmEvents(): array
         ->values()
         ->all();
 }
+
+test('a milestone that lands on an inertia visit arrives as the funnel prop', function () {
+    config()->set('services.google_conversion.send_to', 'AW-123/abc');
+    [$user] = activeUserWithWorkspace();
+
+    $this->actingAs($user)->get(route('billing.thanks'))->assertRedirect(route('dashboard'));
+
+    nextRequest();
+    $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
+        ->where('funnel.dataLayer.0.event', 'purchase')
+        ->where('funnel.dataLayer.1.event', 'conversion')
+    );
+
+    // Once only.
+    nextRequest();
+    $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page->where('funnel', null));
+});
+
+test('the funnel prop is empty while GTM is switched off', function () {
+    config()->set('googletagmanager.enabled', false);
+    [$user] = activeUserWithWorkspace();
+
+    $this->actingAs($user)->get(route('billing.thanks'));
+
+    nextRequest();
+    $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page->where('funnel', null));
+});

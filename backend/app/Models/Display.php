@@ -24,8 +24,11 @@ class Display extends Model
         'display_profile_id',
         'name',
         'display_name',
+        'location',
+        'capacity',
         'calendar_id',
         'status',
+        'paused_for_plan',
         'last_sync_at',
         'last_event_at',
     ];
@@ -33,7 +36,9 @@ class Display extends Model
     protected $casts = [
         'last_sync_at' => 'datetime',
         'last_event_at' => 'datetime',
+        'capacity' => 'integer',
         'status' => DisplayStatus::class,
+        'paused_for_plan' => 'boolean',
     ];
 
     public function calendar(): BelongsTo
@@ -106,6 +111,15 @@ class Display extends Model
     public function isDeactivated(): bool
     {
         return $this->status === DisplayStatus::DEACTIVATED;
+    }
+
+    /**
+     * Whether the free plan paused this display (it keeps one display on), as opposed to someone
+     * pausing it by hand. These come back by themselves once the workspace has Pro.
+     */
+    public function isPausedForPlan(): bool
+    {
+        return $this->isDeactivated() && $this->paused_for_plan;
     }
 
     public function updateLastEventAt(?Carbon $date = null): void
@@ -234,6 +248,16 @@ class Display extends Model
         return DisplaySettings::getFontFamily($this);
     }
 
+    public function getTheme(): string
+    {
+        return DisplaySettings::getTheme($this);
+    }
+
+    public function getFontSize(string $element): string
+    {
+        return DisplaySettings::getFontSize($this, $element);
+    }
+
     public function isAdminActionsHidden(): bool
     {
         return DisplaySettings::isAdminActionsHidden($this);
@@ -302,5 +326,15 @@ class Display extends Model
     public function setShowMeetingLocation(bool $show): bool
     {
         return DisplaySettings::setShowMeetingLocation($this, $show);
+    }
+
+    public function isLedEnabled(): bool
+    {
+        return DisplaySettings::isLedEnabled($this);
+    }
+
+    public function setLedEnabled(bool $enabled): bool
+    {
+        return DisplaySettings::setLedEnabled($this, $enabled);
     }
 }

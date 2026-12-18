@@ -23,9 +23,13 @@ class WorkspacePolicy
         return $workspace->hasMember($user);
     }
 
+    /**
+     * Open the Team page: members, invitations and join requests. Owners and admins only: a
+     * member manages content, not the workspace. A member still leaves from Settings.
+     */
     public function viewMembers(User $user, Workspace $workspace): bool
     {
-        return $workspace->hasMember($user);
+        return $this->role($user, $workspace)?->canManage() ?? false;
     }
 
     /**

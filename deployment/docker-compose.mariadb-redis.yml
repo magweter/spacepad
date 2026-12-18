@@ -21,6 +21,8 @@ services:
     image: ghcr.io/magweter/spacepad:latest
     restart: unless-stopped
     command: ["php", "/var/www/html/artisan", "schedule:work"]
+    # PID 1 must reap orphaned children of schedule:run, or they pile up as zombies
+    init: true
     platform: linux/amd64
     volumes:
       - storage_data:/var/www/html/storage

@@ -14,12 +14,12 @@ uses(RefreshDatabase::class);
 /**
  * Self-hosted revenue, which used to be missing from the snapshot entirely.
  *
- * Both of the calls that turned a licence key into a subscription were rejected by Lemon
+ * Both of the calls that turned a license key into a subscription were rejected by Lemon
  * Squeezy with "Invalid Query Parameter": /license-keys cannot be filtered by the key and
  * /subscriptions cannot be filtered by customer. Every run logged a warning and booked
- * nothing, so a paid instance sat at 0. The route is licence key -> order -> subscription.
+ * nothing, so a paid instance sat at 0. The route is license key -> order -> subscription.
  *
- * The second thing these fix: a self-hosted licence is a flat monthly price with quantity 1
+ * The second thing these fix: a self-hosted license is a flat monthly price with quantity 1
  * at Lemon Squeezy. Multiplying it by the displays the instance reports invented revenue
  * that is never invoiced.
  */
@@ -33,6 +33,7 @@ beforeEach(function () {
         '2026_05_30_000001_create_analytics_tables.php',
         '2026_05_30_000003_add_subscription_columns_to_analytics_instances.php',
         '2026_08_05_000003_create_analytics_workspaces_table.php',
+        '2026_11_01_000003_add_profile_and_cancellation_to_analytics_workspaces.php',
     ] as $file) {
         $migration = require database_path("migrations/{$file}");
         $migration->up();
@@ -60,7 +61,7 @@ function fakeLicensedInstance(array $overrides = [], int $displays = 4, int $boa
     ], $overrides);
 
     Http::fake([
-        // The licence key names the order it was sold with. Lemon Squeezy answers 400 for an
+        // The license key names the order it was sold with. Lemon Squeezy answers 400 for an
         // expired key while still describing it, hence a body on every status.
         'api.lemonsqueezy.com/v1/licenses/validate' => Http::response([
             'valid' => $options['licenseStatus'] === 'active',
@@ -106,21 +107,21 @@ function instanceRow(Instance $instance): ?object
     return DB::table('analytics_instances')->where('instance_id', $instance->id)->first();
 }
 
-test('an active self-hosted licence books its flat monthly price', function () {
+test('an active self-hosted license books its flat monthly price', function () {
     $instance = fakeLicensedInstance(['unitPrice' => 2000], displays: 4);
 
     Artisan::call('app:refresh-analytics', ['--mrr' => true]);
 
     $row = instanceRow($instance);
 
-    // $20 a month for the licence, not $20 x 4 displays.
+    // $20 a month for the license, not $20 x 4 displays.
     expect((float) $row->mrr_current)->toBe(20.0)
         ->and((float) $row->mrr_expected)->toBe(20.0)
         ->and($row->subscription_status)->toBe('active')
         ->and($row->lemon_squeezy_id)->toBe('1674461');
 });
 
-test('an expired licence books nothing and reports the status Lemon Squeezy has', function () {
+test('an expired license books nothing and reports the status Lemon Squeezy has', function () {
     // The local license_valid flag says otherwise, and is exactly what was believed before.
     $instance = fakeLicensedInstance([
         'licenseStatus' => 'expired',
@@ -137,7 +138,7 @@ test('an expired licence books nothing and reports the status Lemon Squeezy has'
         ->and($instance->license_valid)->toBeTrue();
 });
 
-test('a trialling licence counts towards expected but not current revenue', function () {
+test('a trialling license counts towards expected but not current revenue', function () {
     $instance = fakeLicensedInstance(['subscriptionStatus' => 'on_trial']);
 
     Artisan::call('app:refresh-analytics', ['--mrr' => true]);
@@ -148,7 +149,7 @@ test('a trialling licence counts towards expected but not current revenue', func
         ->and((float) $row->mrr_expected)->toBe(10.0);
 });
 
-test('a metered licence is priced on the usage the instance reports', function () {
+test('a metered license is priced on the usage the instance reports', function () {
     // 2 displays + 1 board (counts double) = 4 units, at $5.
     $instance = fakeLicensedInstance([
         'unitPrice' => 500,
@@ -161,7 +162,7 @@ test('a metered licence is priced on the usage the instance reports', function (
     expect((float) instanceRow($instance)->mrr_current)->toBe(20.0);
 });
 
-test('a yearly licence is reported as its monthly equivalent', function () {
+test('a yearly license is reported as its monthly equivalent', function () {
     $instance = fakeLicensedInstance(['unitPrice' => 12000, 'interval' => 'year']);
 
     Artisan::call('app:refresh-analytics', ['--mrr' => true]);
@@ -169,7 +170,7 @@ test('a yearly licence is reported as its monthly equivalent', function () {
     expect((float) instanceRow($instance)->mrr_current)->toBe(10.0);
 });
 
-test('an instance without a licence key reaches the API not at all', function () {
+test('an instance without a license key reaches the API not at all', function () {
     Http::fake();
 
     $instance = Instance::create([

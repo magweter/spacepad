@@ -2,22 +2,22 @@
 
 namespace App\Models;
 
-use App\Traits\HasUlid;
 use App\Traits\HasLastActivity;
+use App\Traits\HasUlid;
+use Illuminate\Auth\Authenticatable as AuthenticatableTrait;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Laravel\Sanctum\HasApiTokens;
-use Illuminate\Contracts\Auth\Authenticatable;
-use Illuminate\Auth\Authenticatable as AuthenticatableTrait;
 
 class Device extends Model implements Authenticatable
 {
+    use AuthenticatableTrait;
     use HasApiTokens;
     use HasFactory;
-    use HasUlid;
     use HasLastActivity;
-    use AuthenticatableTrait;
+    use HasUlid;
 
     protected $fillable = [
         'user_id',
@@ -25,7 +25,8 @@ class Device extends Model implements Authenticatable
         'display_id',
         'name',
         'uid',
-        'last_activity_at'
+        'app_version',
+        'last_activity_at',
     ];
 
     protected $casts = [

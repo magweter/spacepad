@@ -6,6 +6,8 @@ use App\Enums\EventSource;
 use App\Enums\EventStatus;
 use App\Enums\OutlookBookingMethod;
 use App\Enums\PermissionType;
+use App\Exceptions\BookingConflict;
+use App\Exceptions\CalendarUnavailable;
 use App\Helpers\DisplaySettings;
 use App\Models\Calendar;
 use App\Models\Display;
@@ -22,6 +24,9 @@ use Illuminate\Support\Str;
 
 class EventService
 {
+    /** How long a failed provider read is remembered before the provider is asked again. */
+    private const UNAVAILABLE_SECONDS = 50;
+
     public function __construct(
         protected OutlookService $outlookService,
         protected GoogleService $googleService,
@@ -50,16 +55,16 @@ class EventService
                 // The caller did not state its timezone (an older app build). Keep the previous
                 // contract: hand back a day either side and let the client clamp, so nothing near
                 // its local midnight goes missing.
-                return $this->getAllEvents(
+                return $this->applyDisplayPolicies($this->getAllEvents(
                     $display,
                     $forDate->copy()->subDay()->startOfDay(),
                     $forDate->copy()->addDay()->endOfDay()
-                );
+                ), $display);
             }
 
             [$fetchStart, $fetchEnd] = $day->fetchRange();
 
-            return $this->clampToDay($this->getAllEvents($display, $fetchStart, $fetchEnd), $day);
+            return $this->clampToDay($this->applyDisplayPolicies($this->getAllEvents($display, $fetchStart, $fetchEnd), $display), $day);
         }
 
         // For the status screen the day always matters: a client that does not state one gets the
@@ -117,7 +122,33 @@ class EventService
 
         // The cached collection deliberately spans more than a day so tablets in different
         // timezones can share it; narrowing to the caller's day happens here, per request.
-        return $this->clampToDay($events, $day);
+        return $this->clampToDay($this->applyDisplayPolicies($events, $display), $day);
+    }
+
+    /**
+     * Apply the display's own settings to a collection of events.
+     *
+     * This runs after the cache rather than inside getAllEvents(), so the cached collection does not
+     * depend on any setting: changing one, on the display or on its profile, takes effect on the
+     * next request without having to find and clear every cache entry it touches.
+     */
+    private function applyDisplayPolicies(Collection $events, Display $display): Collection
+    {
+        if (DisplaySettings::isAllDayEventsBlocking($display)) {
+            return $events;
+        }
+
+        return $events->reject(fn (Event $event) => $event->isAllDay())->values();
+    }
+
+    /**
+     * A calendar date's midnight on the server's clock, in UTC.
+     */
+    private function serverMidnightOf(string $date): Carbon
+    {
+        return Carbon::createFromFormat('Y-m-d', substr($date, 0, 10), config('app.timezone'))
+            ->startOfDay()
+            ->utc();
     }
 
     /**
@@ -132,6 +163,33 @@ class EventService
      * The extra seconds are per entry, which is what breaks the lock: each cycle spreads the fleet
      * a little further apart until the misses are distributed across the whole interval.
      */
+    /**
+     * Fill the display's event cache when it is empty, so the portal pages and boards that only
+     * read it have something to show. Uses the same key and lifetime getEventsForDisplay() would,
+     * so a tablet asking afterwards is served from it. Returns whether the calendar was asked.
+     */
+    public function warmCache(Display $display): bool
+    {
+        if (! config('services.events.cache_enabled')) {
+            return false;
+        }
+
+        $display->loadCount(['eventSubscriptions' => function ($query) {
+            $query->where('subscription_id', 'not like', 'pending_%');
+        }]);
+
+        $subscribed = $display->event_subscriptions_count > 0;
+        $key = $subscribed ? $display->getEventsCacheKey() : $display->getEventsCacheKey().':fallback';
+
+        if (Cache::has($key)) {
+            return false;
+        }
+
+        Cache::put($key, $this->getAllEvents($display), $this->jitteredCacheTtl($subscribed ? 15 : 2));
+
+        return true;
+    }
+
     private function jitteredCacheTtl(int $minutes): Carbon
     {
         $spread = (int) ceil($minutes * 60 * 0.2);
@@ -148,8 +206,27 @@ class EventService
     private function clampToDay(Collection $events, LocalDay $day): Collection
     {
         return $events
+            ->map(fn (Event $event) => $event->isAllDay() ? $this->placeOnDay($event, $day) : $event)
             ->filter(fn (Event $event) => $day->overlaps($event->start, $event->end))
             ->values();
+    }
+
+    /**
+     * Move an all-day event from the server's midnight to the tablet's.
+     *
+     * getAllEvents() can only place the dates on the server's clock, and the cached collection is
+     * shared between tablets in different timezones. A copy is moved, so the cached model keeps its
+     * server placement for the next tablet that asks.
+     */
+    private function placeOnDay(Event $event, LocalDay $day): Event
+    {
+        $serverTimezone = config('app.timezone');
+
+        $placed = clone $event;
+        $placed->start = $day->midnightOf($event->start->copy()->setTimezone($serverTimezone)->format('Y-m-d'));
+        $placed->end = $day->midnightOf($event->end->copy()->setTimezone($serverTimezone)->format('Y-m-d'));
+
+        return $placed;
     }
 
     /**
@@ -186,7 +263,7 @@ class EventService
 
         // Check for any conflicting events (both custom and external)
         if ($this->hasConflictingEvents($displayId, $start, $end)) {
-            throw new Exception('Cannot book room: there are conflicting events during this time period');
+            throw new BookingConflict;
         }
 
         $display = Display::query()
@@ -359,7 +436,33 @@ class EventService
             throw new Exception('Only events booked via this tablet can be cancelled');
         }
 
+        $this->assertExternalEventOnDisplay($display, $eventId);
         $this->cancelExternalEvent($eventId, $display);
+    }
+
+    /**
+     * An id that is not in our events table goes to the provider as is, and the linked account
+     * can usually reach far more than this room. Only act on ids the display itself shows.
+     *
+     * @throws Exception
+     */
+    private function assertExternalEventOnDisplay(Display $display, string $externalId): Event
+    {
+        // Whatever the tablet was just shown is in one of the two caches getEventsForDisplay
+        // fills; only on a cold cache does this cost a provider read.
+        $events = Cache::get($display->getEventsCacheKey())
+            ?? Cache::get($display->getEventsCacheKey().':fallback')
+            ?? $this->getAllEvents($display);
+
+        $known = $events->first(
+            fn ($event) => $event->id === $externalId || $event->external_id === $externalId
+        );
+
+        if (! $known) {
+            throw new Exception('Event not found on this display', 404);
+        }
+
+        return $known;
     }
 
     /**
@@ -421,6 +524,14 @@ class EventService
         }
 
         // External event (not in DB) — requires write permission
+        $external = $this->assertExternalEventOnDisplay($display, $eventId);
+
+        // An all-day event already runs to the end of the day; "extending" it would turn it into a
+        // timed event in the organiser's calendar.
+        if ($external->isAllDay()) {
+            throw new Exception('All-day events cannot be extended', 422);
+        }
+
         $this->extendExternalEvent($eventId, $display, $newEnd);
     }
 
@@ -496,7 +607,10 @@ class EventService
         $display = Display::findOrFail($displayId);
 
         // Use cached events if available to avoid redundant API calls during booking
-        $events = Cache::get($display->getEventsCacheKey()) ?? $this->getAllEvents($display);
+        $events = $this->applyDisplayPolicies(
+            Cache::get($display->getEventsCacheKey()) ?? $this->getAllEvents($display),
+            $display,
+        );
 
         return $events->contains(function ($event) use ($start, $end) {
             $eStart = $event->start;
@@ -558,6 +672,9 @@ class EventService
             'end' => $endDateStr,
             'timezone' => 'UTC',
             'isAllDay' => $isAllDay,
+            // "free" is what someone picks for a reminder or an out-of-office note that should not
+            // block anything; tentative, busy and away all do.
+            'isFree' => ($outlookEvent['showAs'] ?? null) === 'free',
         ];
     }
 
@@ -583,6 +700,8 @@ class EventService
             'end' => $isAllDay ? $end->getDate() : $end->getDateTime(),
             'timezone' => $start->getTimeZone() ?? $end->getTimeZone() ?? 'UTC',
             'isAllDay' => $isAllDay,
+            // Google's "Show as available": the event is on the calendar but does not block it.
+            'isFree' => $googleEvent->getTransparency() === 'transparent',
         ];
     }
 
@@ -687,6 +806,7 @@ class EventService
             'end' => $caldavEvent['end'],
             'timezone' => $caldavEvent['timezone'],
             'isAllDay' => $caldavEvent['isAllDay'],
+            'isFree' => $caldavEvent['isFree'] ?? false,
         ];
     }
 
@@ -697,6 +817,53 @@ class EventService
      *
      * @throws Exception
      */
+    /**
+     * A short fingerprint of the credentials the calendar is read with. Part of the key that
+     * remembers a failed read, so reconnecting the account in the portal (which stores a new token
+     * or password) is tried at once instead of answering the old failure for up to a minute.
+     */
+    private static function credentialFingerprint(?Calendar $calendar): string
+    {
+        $account = $calendar?->googleAccount ?? $calendar?->outlookAccount ?? $calendar?->caldavAccount;
+        if ($account === null) {
+            return 'none';
+        }
+
+        $secret = $account->getRawOriginal('token') ?? $account->getRawOriginal('password') ?? '';
+
+        return substr(hash('sha256', $account->getKey().'|'.$secret), 0, 16);
+    }
+
+    /**
+     * The meetings from the display's calendar provider.
+     *
+     * @throws CalendarUnavailable when the provider cannot be read
+     */
+    private function fetchExternalEvents(?Calendar $calendar, Display $display, Carbon $start, Carbon $end): Collection
+    {
+        $rawExternal = collect();
+        if ($calendar?->google_account_id) {
+            $rawExternal = $rawExternal->concat(
+                $this->fetchGoogleEvents($calendar, $display, $start, $end)
+                    ->map(fn ($e) => $e + ['source' => EventSource::GOOGLE])
+            );
+        }
+        if ($calendar?->outlook_account_id) {
+            $rawExternal = $rawExternal->concat(
+                $this->fetchOutlookEvents($calendar, $display, $start, $end)
+                    ->map(fn ($e) => $e + ['source' => EventSource::OUTLOOK])
+            );
+        }
+        if ($calendar?->caldav_account_id) {
+            $rawExternal = $rawExternal->concat(
+                $this->fetchCalDAVEvents($calendar, $display, $start, $end)
+                    ->map(fn ($e) => $e + ['source' => EventSource::CALDAV])
+            );
+        }
+
+        return $rawExternal;
+    }
+
     private function getAllEvents(Display $display, ?Carbon $start = null, ?Carbon $end = null): Collection
     {
         // This is the range asked of the calendar providers, not what a client gets back: callers
@@ -728,31 +895,26 @@ class EventService
             'is_room' => $calendar?->room ? true : false,
         ]);
 
-        // Fetch raw event data from external calendar APIs
-        $rawExternal = collect();
-        if ($calendar?->google_account_id) {
-            $rawExternal = $rawExternal->concat(
-                $this->fetchGoogleEvents($calendar, $display, $start, $end)
-                    ->map(fn ($e) => $e + ['source' => EventSource::GOOGLE])
-            );
-        }
-        if ($calendar?->outlook_account_id) {
-            $rawExternal = $rawExternal->concat(
-                $this->fetchOutlookEvents($calendar, $display, $start, $end)
-                    ->map(fn ($e) => $e + ['source' => EventSource::OUTLOOK])
-            );
-        }
-        if ($calendar?->caldav_account_id) {
-            $rawExternal = $rawExternal->concat(
-                $this->fetchCalDAVEvents($calendar, $display, $start, $end)
-                    ->map(fn ($e) => $e + ['source' => EventSource::CALDAV])
-            );
+        // A failed read is not cached as an empty day, but it is remembered briefly: a tablet, a
+        // board and the cache warmer asking within the same minute make one provider call, not one
+        // each (and not one token refresh attempt each).
+        $unavailableKey = $display->getEventsCacheKey().':unavailable:'.self::credentialFingerprint($calendar);
+        if (Cache::has($unavailableKey)) {
+            throw CalendarUnavailable::recently();
         }
 
+        try {
+            $rawExternal = $this->fetchExternalEvents($calendar, $display, $start, $end);
+        } catch (CalendarUnavailable $e) {
+            Cache::put($unavailableKey, true, now()->addSeconds(self::UNAVAILABLE_SECONDS));
+
+            throw $e;
+        }
         logger()->debug('getAllEvents: raw external events fetched', [
             'display_id' => $display->id,
             'raw_count' => $rawExternal->count(),
-            'all_day_filtered' => $rawExternal->filter(fn ($e) => $e['isAllDay'])->count(),
+            'all_day' => $rawExternal->filter(fn ($e) => $e['isAllDay'])->count(),
+            'free_filtered' => $rawExternal->filter(fn ($e) => $e['isFree'] ?? false)->count(),
         ]);
 
         // Load persisted DB events: custom events and tablet bookings only
@@ -786,12 +948,25 @@ class EventService
         // route to the correct DB row and use the correct external calendar event ID.
         $matchedTabletIds = [];
 
+        // What blocks the room is the provider's own free/busy flag, not the shape of the event: an
+        // event marked "free" is a note on the calendar, whether it lasts an hour or a day. All-day
+        // events are always kept here, also on displays that ignore them, so the cached collection
+        // stays the same for every setting; see applyDisplayPolicies().
         $externalModels = $rawExternal
-            ->filter(fn ($e) => ! $e['isAllDay'])
+            ->reject(fn ($e) => $e['isFree'] ?? false)
             ->filter(fn ($e) => ! $this->isEventReleased($display->id, $e['id']))
             ->map(function ($ext) use ($display, $checkInEnabled, $gracePeriod, $tabletById, $tabletByStart, &$matchedTabletIds) {
-                $eventStart = Carbon::parse($ext['start'])->utc();
-                $eventEnd = Carbon::parse($ext['end'])->utc();
+                $isAllDay = (bool) $ext['isAllDay'];
+
+                if ($isAllDay) {
+                    // Dates, not instants. Placed on the server's midnight for now; clampToDay()
+                    // moves them to the asking tablet's midnight.
+                    $eventStart = $this->serverMidnightOf($ext['start']);
+                    $eventEnd = $this->serverMidnightOf($ext['end']);
+                } else {
+                    $eventStart = Carbon::parse($ext['start'])->utc();
+                    $eventEnd = Carbon::parse($ext['end'])->utc();
+                }
 
                 $tabletBooking = $tabletById[$ext['id']]
                     ?? $tabletByStart[$eventStart->format('Y-m-d H:i')]
@@ -810,10 +985,11 @@ class EventService
                 }
 
                 // Grace-period check only applies to pure external events; tablet bookings
-                // are handled by processExpiredCheckIns() before we get here.
+                // are handled by processExpiredCheckIns() before we get here. All-day events are
+                // never released: nobody checks in at midnight, so they would always expire.
                 if (! $tabletBooking) {
                     $checkedInAt = $this->getCheckInState($display->id, $ext['id']);
-                    if ($checkInEnabled && ! $checkedInAt && $eventStart->lt(now()->subMinutes($gracePeriod))) {
+                    if ($checkInEnabled && ! $isAllDay && ! $checkedInAt && $eventStart->lt(now()->subMinutes($gracePeriod))) {
                         $this->markEventReleased($display->id, $ext['id'], $eventEnd);
 
                         return null;
@@ -847,6 +1023,7 @@ class EventService
                 $event->timezone = $ext['timezone'];
                 $event->checked_in_at = $checkedInAt;
                 $event->organizer_name = $ext['organizer_name'] ?? null;
+                $event->is_all_day = $isAllDay;
 
                 return $event;
             })
@@ -1009,7 +1186,7 @@ class EventService
                 );
             }
         } catch (Exception $e) {
-            logger()->warning('Failed to fetch Outlook events, returning empty', [
+            logger()->warning('Failed to fetch Outlook events', [
                 'outlook_account_id' => $outlookAccount?->id,
                 'calendar_id' => $calendar->calendar_id,
                 'display_id' => $display->id,
@@ -1017,7 +1194,7 @@ class EventService
                 'error' => $e->getMessage(),
             ]);
 
-            return collect();
+            throw CalendarUnavailable::because($e);
         }
 
         logger()->debug('fetchOutlookEvents: raw events from API', [
@@ -1042,13 +1219,13 @@ class EventService
                 endDateTime: $end ?? $display->getEndTime(),
             );
         } catch (Exception $e) {
-            logger()->warning('Failed to fetch Google events, returning empty', [
+            logger()->warning('Failed to fetch Google events', [
                 'google_account_id' => $calendar->googleAccount->id,
                 'display_id' => $display->id,
                 'error' => $e->getMessage(),
             ]);
 
-            return collect();
+            throw CalendarUnavailable::because($e);
         }
 
         // Get room email if this calendar has a room
@@ -1086,12 +1263,16 @@ class EventService
      */
     private function fetchCalDAVEvents(Calendar $calendar, Display $display, ?Carbon $start = null, ?Carbon $end = null): Collection
     {
-        $events = $this->caldavService->fetchEvents(
-            caldavAccount: $calendar->caldavAccount,
-            calendarId: $calendar->calendar_id,
-            startDateTime: $start ?? $display->getStartTime(),
-            endDateTime: $end ?? $display->getEndTime(),
-        );
+        try {
+            $events = $this->caldavService->fetchEvents(
+                caldavAccount: $calendar->caldavAccount,
+                calendarId: $calendar->calendar_id,
+                startDateTime: $start ?? $display->getStartTime(),
+                endDateTime: $end ?? $display->getEndTime(),
+            );
+        } catch (Exception $e) {
+            throw CalendarUnavailable::because($e);
+        }
 
         return collect($events)->map(fn ($e) => $this->sanitizeCalDAVEvent($e));
     }

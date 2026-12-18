@@ -6,7 +6,7 @@ import 'package:spacepad/components/toast.dart';
 import 'package:spacepad/date_format_helper.dart';
 import 'package:spacepad/models/event_model.dart';
 import 'package:spacepad/theme.dart';
-import 'package:tailwind_components/tailwind_components.dart';
+import 'package:tailwind_components/tailwind_components.dart' hide Toast;
 
 class CustomBookingModal extends StatefulWidget {
   final dynamic controller;

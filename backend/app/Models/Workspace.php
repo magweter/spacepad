@@ -2,35 +2,59 @@
 
 namespace App\Models;
 
+use App\Enums\OnboardingQuestion;
 use App\Enums\UsageType;
 use App\Enums\WorkspaceRole;
+use App\Services\BillingPlans;
 use App\Services\InstanceService;
 use App\Traits\HasUlid;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Facades\DB;
 use LemonSqueezy\Laravel\Billable;
 use LemonSqueezy\Laravel\Checkout;
+use LemonSqueezy\Laravel\LemonSqueezy;
+use LemonSqueezy\Laravel\Subscription;
 
 class Workspace extends Model
 {
     use Billable, HasFactory, HasUlid;
 
+    /** Displays a non-profit gets with Pro for free; more need paid Pro. */
+    public const NONPROFIT_DISPLAYS = 3;
+
+    /** Displays the free plan keeps on. */
+    public const FREE_DISPLAYS = 1;
+
+    /** The labels an admin can give a workspace, to note what was agreed. */
+    public const PLAN_LABELS = ['community' => 'Community', 'pro' => 'Pro', 'enterprise' => 'Enterprise'];
+
     protected $fillable = [
         'name',
         'is_unlimited',
         'is_manually_billed',
+        'is_nonprofit',
+        'pro_until',
+        'plan_label',
         'manual_billing_unit_price',
         'billing_owner_user_id',
+        'advertisement_enabled',
     ];
 
     protected $casts = [
         'is_unlimited' => 'boolean',
         'is_manually_billed' => 'boolean',
+        'is_nonprofit' => 'boolean',
+        'pro_until' => 'datetime',
+        'advertisement_enabled' => 'boolean',
         'manual_billing_unit_price' => 'decimal:2',
+        'switch_to_monthly_requested_at' => 'datetime',
+        'skipped_setup_steps' => 'array',
     ];
 
     /**
@@ -47,6 +71,70 @@ class Workspace extends Model
         return $this->belongsToMany(User::class, 'workspace_members')
             ->withPivot('id', 'role')
             ->withTimestamps();
+    }
+
+    public function cancellations(): HasMany
+    {
+        return $this->hasMany(SubscriptionCancellation::class);
+    }
+
+    public function latestCancellation(): HasOne
+    {
+        return $this->hasOne(SubscriptionCancellation::class)->latestOfMany();
+    }
+
+    /**
+     * A cancellation made outside the app that still waits for its reason, if any.
+     */
+    public function pendingCancellationFeedback(): ?SubscriptionCancellation
+    {
+        if (config('settings.is_self_hosted')) {
+            return null;
+        }
+
+        return $this->cancellations()
+            ->whereNull('reason')
+            ->whereNull('dismissed_at')
+            ->latest()
+            ->first();
+    }
+
+    /**
+     * The subscription this workspace can cancel from the app, if any.
+     *
+     * Running or trialling, and not already cancelled. A subscription with a failed payment
+     * is left to the billing portal, where the payment method can be fixed instead.
+     */
+    public function cancellableSubscription()
+    {
+        if (config('settings.is_self_hosted') || $this->is_manually_billed || $this->is_unlimited) {
+            return null;
+        }
+
+        $subscription = $this->subscription();
+
+        if (! $subscription || $subscription->cancelled() || $subscription->onGracePeriod()) {
+            return null;
+        }
+
+        return $subscription->active() || $subscription->onTrial() ? $subscription : null;
+    }
+
+    public function onboardingAnswers(): HasMany
+    {
+        return $this->hasMany(OnboardingAnswer::class);
+    }
+
+    /**
+     * The most recent answer this workspace gave to a question, skipped or not.
+     */
+    public function latestAnswer(OnboardingQuestion $question): ?OnboardingAnswer
+    {
+        return $this->onboardingAnswers()
+            ->where('question', $question->value)
+            ->latest('answered_at')
+            ->orderByDesc('id')
+            ->first();
     }
 
     /**
@@ -341,6 +429,19 @@ class Workspace extends Model
             return 'unlimited';
         }
 
+        // A subscription a non-profit or a granted workspace took out wins: it is what they pay.
+        if ($this->subscribed()) {
+            return $this->liveSubscription()?->status ?? 'active';
+        }
+
+        if ($this->hasGrantedPro()) {
+            return 'granted';
+        }
+
+        if ($this->is_nonprofit) {
+            return 'nonprofit';
+        }
+
         return $this->liveSubscription()?->status ?? 'none';
     }
 
@@ -465,12 +566,39 @@ class Workspace extends Model
     {
         if (config('settings.is_self_hosted')) {
             // Faithful port of the old per-user rule: a PERSONAL usage type is exempt from
-            // the soft limit, and an instance licence covers everyone.
+            // the soft limit, and an instance license covers everyone.
             return InstanceService::hasValidLicense()
                 || $this->owners()->where('usage_type', UsageType::PERSONAL->value)->exists();
         }
 
-        return $this->is_unlimited || $this->is_manually_billed || $this->subscribed();
+        return $this->is_unlimited || $this->is_manually_billed || $this->subscribed()
+            || $this->is_nonprofit || $this->hasGrantedPro();
+    }
+
+    /**
+     * Pro given by hand for a fixed time, still running.
+     */
+    public function hasGrantedPro(): bool
+    {
+        return $this->pro_until !== null && $this->pro_until->isFuture();
+    }
+
+    /**
+     * How many displays may be live: null for no limit. Paid Pro (a subscription, invoiced by us,
+     * unlimited or given for a time) has none, a non-profit has three, the free plan one. On a
+     * self-hosted instance the license decides, as before.
+     */
+    public function displayLimit(): ?int
+    {
+        if (config('settings.is_self_hosted')) {
+            return $this->hasPro() ? null : self::FREE_DISPLAYS;
+        }
+
+        if ($this->is_unlimited || $this->is_manually_billed || $this->subscribed() || $this->hasGrantedPro()) {
+            return null;
+        }
+
+        return $this->is_nonprofit ? self::NONPROFIT_DISPLAYS : self::FREE_DISPLAYS;
     }
 
     /**
@@ -590,6 +718,117 @@ class Workspace extends Model
 
         return $this->subscribe(config('settings.cloud_hosted_pro_plan_id'))
             ->redirectTo($redirectUrl ?? route('dashboard'));
+    }
+
+    /**
+     * Whether the owner can move this workspace from a monthly to a yearly subscription.
+     *
+     * A trial counts: the yearly checkout is paid straight away and the trial is cancelled.
+     */
+    public function canSwitchToYearly(): bool
+    {
+        if (! $this->canSwitchInterval()) {
+            return false;
+        }
+
+        $subscription = $this->liveSubscription();
+
+        return $subscription !== null
+            && $subscription->ends_at === null
+            && in_array($subscription->status, [Subscription::STATUS_ACTIVE, Subscription::STATUS_ON_TRIAL], true)
+            && ! BillingPlans::isYearly($subscription);
+    }
+
+    /**
+     * Whether the owner can ask to go from yearly back to monthly.
+     *
+     * The switch itself happens the day before the paid year ends; until then the request is
+     * only a flag, which is also what makes it possible to take it back.
+     */
+    public function canSwitchToMonthly(): bool
+    {
+        if (! $this->canSwitchInterval()) {
+            return false;
+        }
+
+        $subscription = $this->liveSubscription();
+
+        return $subscription !== null
+            && $subscription->ends_at === null
+            && in_array($subscription->status, [Subscription::STATUS_ACTIVE, Subscription::STATUS_PAST_DUE], true)
+            && BillingPlans::isYearly($subscription);
+    }
+
+    /**
+     * A Lemon Squeezy checkout for a year of the current usage, at the current list price.
+     *
+     * Built by hand because the vendor's Checkout has no way to set a quantity. The payload
+     * otherwise mirrors it, including the custom data the webhook uses to find this workspace.
+     */
+    public function getYearlySwitchCheckoutUrl(): string
+    {
+        $variant = BillingPlans::switchYearlyVariantId();
+
+        $response = LemonSqueezy::api('POST', 'checkouts', [
+            'data' => [
+                'type' => 'checkouts',
+                'attributes' => [
+                    'checkout_data' => array_filter([
+                        'name' => (string) $this->lemonSqueezyName(),
+                        'email' => (string) $this->lemonSqueezyEmail(),
+                        'variant_quantities' => [
+                            ['variant_id' => (int) $variant, 'quantity' => max(1, $this->getTotalUsageCount())],
+                        ],
+                        'custom' => [
+                            'billable_id' => (string) $this->getKey(),
+                            'billable_type' => $this->getMorphClass(),
+                            'subscription_type' => Subscription::DEFAULT_TYPE,
+                        ],
+                    ], fn ($value) => $value !== ''),
+                    // No discount field: a switch is always at the current list price.
+                    'checkout_options' => ['discount' => false],
+                    'product_options' => [
+                        // Marked, so the thank-you page does not count an existing customer
+                        // as a new conversion.
+                        'redirect_url' => route('billing.thanks', ['switched' => 1]),
+                    ],
+                    // A link paid much later would add a second yearly subscription, and the
+                    // year paid first would then be cancelled as superseded.
+                    'expires_at' => now()->addHour()->toIso8601String(),
+                ],
+                'relationships' => [
+                    'store' => ['data' => ['type' => 'stores', 'id' => (string) config('lemon-squeezy.store')]],
+                    'variant' => ['data' => ['type' => 'variants', 'id' => $variant]],
+                ],
+            ],
+        ]);
+
+        return $response['data']['attributes']['url'];
+    }
+
+    /**
+     * Subscriptions still running next to the given (yearly) one, which it replaces.
+     *
+     * @return Collection<int, Subscription>
+     */
+    public function subscriptionsSupersededBy(Subscription $current)
+    {
+        return $this->subscriptions()
+            ->whereKeyNot($current->getKey())
+            ->whereNotIn('status', [Subscription::STATUS_CANCELLED, Subscription::STATUS_EXPIRED])
+            ->whereNull('ends_at')
+            ->get();
+    }
+
+    /**
+     * The conditions both switch directions share.
+     */
+    private function canSwitchInterval(): bool
+    {
+        return ! config('settings.is_self_hosted')
+            && ! $this->is_manually_billed
+            && ! $this->is_unlimited
+            && BillingPlans::canSwitch();
     }
 
     /**

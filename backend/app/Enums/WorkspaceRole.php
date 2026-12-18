@@ -26,16 +26,6 @@ enum WorkspaceRole: string
     }
 
     /**
-     * Manage the things inside the workspace: displays, boards, profiles, calendar
-     * accounts and their settings. Every role may do this — that is the point of sharing a
-     * workspace with colleagues.
-     */
-    public function canManageContent(): bool
-    {
-        return true;
-    }
-
-    /**
      * Invite new members and withdraw pending invitations.
      */
     public function canInvite(): bool

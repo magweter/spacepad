@@ -51,11 +51,6 @@ class WorkspaceInvitation extends Model
         return $this->belongsTo(User::class, 'invited_by_user_id');
     }
 
-    public function acceptedBy(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'accepted_by_user_id');
-    }
-
     /**
      * Invitations that can still be accepted.
      */

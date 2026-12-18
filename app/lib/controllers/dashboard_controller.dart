@@ -3,12 +3,18 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:get/get.dart';
+import 'package:spacepad/poll_delay.dart';
+import 'package:spacepad/models/calendar_outage.dart';
+import 'package:spacepad/models/display_block.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:spacepad/components/toast.dart';
 import 'package:spacepad/exceptions/api_exception.dart';
 import 'package:spacepad/models/event_model.dart';
 import 'package:spacepad/models/display_data_model.dart';
 import 'package:spacepad/models/event_status.dart';
 import 'package:spacepad/services/display_service.dart';
+import 'package:spacepad/services/led_service.dart';
+import 'package:spacepad/models/led_color.dart';
 import 'package:spacepad/services/auth_service.dart';
 import 'package:spacepad/pages/display_page.dart';
 import 'package:spacepad/models/device_model.dart';
@@ -16,6 +22,7 @@ import 'package:spacepad/models/display_model.dart';
 import 'package:spacepad/models/display_settings_model.dart';
 import 'package:flutter/material.dart';
 import 'package:spacepad/components/custom_booking_modal.dart';
+import 'package:spacepad/components/glass_theme.dart';
 
 class DashboardController extends GetxController {
   final RxBool loading = RxBool(true);
@@ -34,16 +41,7 @@ class DashboardController extends GetxController {
   Timer? _clock;
   Timer? _dataTimer;
 
-  // Poll cadence. Each tick picks a fresh random offset inside this window instead of
-  // running on a fixed 60s period, because a fleet that all lost the server at the same
-  // moment (a reboot, a network blip) otherwise comes back in lockstep and keeps arriving
-  // in the same second of every minute from then on.
-  static const int _pollMinSeconds = 55;
-  static const int _pollJitterSeconds = 10;
-
-  // Backoff after a failed fetch. Without it an unreachable server keeps getting hit once
-  // a minute by every tablet in the building for as long as it stays down.
-  static const int _pollBackoffCapSeconds = 600;
+  // Poll cadence and backoff: see nextPollDelay in poll_delay.dart.
   int _consecutiveFailures = 0;
 
   // Set when polling is torn down for good (room switch, dispose), so a fetch that is
@@ -59,8 +57,24 @@ class DashboardController extends GetxController {
 
   // Stale data indicator
   final RxBool isDataStale = RxBool(false);
+
+  /// The server answers, but cannot read the room's calendar, and the grace period still keeps the
+  /// last known meetings on screen. Lets the stale label say so, so an admin looks at the calendar
+  /// connection in the portal rather than at the network.
+  final RxBool isCalendarUnavailable = RxBool(false);
   final RxBool isOffline = RxBool(false);
   final RxBool isServerUnreachable = RxBool(false);
+
+  /// Set when the server says this display is paused or waiting for Pro. The screen then says so
+  /// instead of showing the last known room data, which would no longer be true.
+  final Rx<DisplayBlock?> displayBlock = Rx<DisplayBlock?>(null);
+
+  /// The room name the server sent with a block, for a tablet that started blocked and so never
+  /// received its display.
+  String? _blockedRoomName;
+
+  /// Tracks a calendar the server cannot read, and when that turns into "status unknown".
+  final CalendarOutage calendarOutage = CalendarOutage();
   // ignore: unused_field
   DateTime? _lastSuccessfulFetchAt;
 
@@ -108,24 +122,7 @@ class DashboardController extends GetxController {
     });
   }
 
-  Duration _nextPollDelay() {
-    if (_consecutiveFailures == 0) {
-      return Duration(
-        seconds: _pollMinSeconds + _random.nextInt(_pollJitterSeconds + 1),
-      );
-    }
-
-    // Double per failure (60s, 120s, 240s, ...) up to the cap. The delay is then drawn
-    // from the whole [half, full] range instead of used as-is, so tablets that failed on
-    // the same tick do not converge on an identical retry moment — and certainly not once
-    // they all pile up against the cap.
-    final int ceiling = min(
-      60 * (1 << min(_consecutiveFailures - 1, 5)),
-      _pollBackoffCapSeconds,
-    );
-
-    return Duration(seconds: ceiling ~/ 2 + _random.nextInt(ceiling ~/ 2 + 1));
-  }
+  Duration _nextPollDelay() => nextPollDelay(failures: _consecutiveFailures, random: _random);
 
   void startAdvertisementTimers() {
     // Do not cancel _advertisementDismissTimer here — it may be actively
@@ -194,10 +191,49 @@ class DashboardController extends GetxController {
 
   void updateTime() {
     time.value = DateTime.now();
+    syncLed();
+  }
+
+  // Whether the strips were driven since the last sync, so switching the setting off turns them
+  // off once instead of leaving the last colour burning.
+  bool _ledDriven = false;
+
+  /// Keeps the LED strips (Philips SICP displays) in step with the room state.
+  ///
+  /// Runs on every clock tick; LedService only talks to the display when the colour changes.
+  void syncLed() {
+    // A paused display says nothing about the room, so the strips go off too.
+    final enabled = (globalSettings.value?.ledEnabled ?? false) && displayBlock.value == null;
+
+    if (!enabled) {
+      if (_ledDriven) {
+        _ledDriven = false;
+        LedService.instance.apply(LedColor.off);
+      }
+      return;
+    }
+
+    _ledDriven = true;
+    LedService.instance.apply(LedService.colorFor(
+      reserved: isReserved,
+      transitioning: isTransitioning,
+      checkInActive: isCheckInActive,
+    ));
   }
 
   String get roomName {
-    return globalDisplay?.name ?? 'meeting_room'.tr;
+    return globalDisplay?.name ?? _blockedRoomName ?? 'meeting_room'.tr;
+  }
+
+  /// The line under the room name, e.g. "Floor 1, 12 seats". Empty when neither is set.
+  String get roomSubline {
+    final location = globalDisplay?.location?.trim();
+    final capacity = globalDisplay?.capacity;
+    return [
+      if (location != null && location.isNotEmpty) location,
+      if (capacity != null && capacity > 0)
+        capacity == 1 ? 'one_seat'.tr : 'x_seats'.trParams({'count': capacity.toString()}),
+    ].join(', ');
   }
 
   String get title {
@@ -225,6 +261,17 @@ class DashboardController extends GetxController {
   }
 
   String get subtitle {
+    if (isReserved && !isCheckInActive && currentEvent!.isAllDay) {
+      final now = DateTime.now();
+      final endOfToday = DateTime(now.year, now.month, now.day).add(const Duration(days: 1));
+
+      // "23 hours 40 minutes left" is true but says nothing; what matters is that the room is
+      // gone for the day, or for longer when the event spans several days.
+      return currentEvent!.end.isAfter(endOfToday)
+          ? 'until_date'.trParams({'date': DateFormat('E d MMM', Get.locale?.toString()).format(currentEvent!.end.subtract(const Duration(days: 1)))})
+          : 'till_end_of_day'.tr;
+    }
+
     if (isReserved && !isCheckInActive) {
       final currentEventEnd = currentEvent!.end;
       final totalMinutesLeft = currentEventEnd.difference(DateTime.now()).inMinutes;
@@ -265,6 +312,17 @@ class DashboardController extends GetxController {
     }
 
     return 'till_end_of_day'.tr;
+  }
+
+  bool get isGlassTheme => globalSettings.value?.theme == 'glass';
+
+  /// The state the display shows, as one value. Offline wins: a display that cannot reach the
+  /// server may be showing a state that is no longer true.
+  RoomTone get tone {
+    if (isOffline.value || isServerUnreachable.value) return RoomTone.offline;
+    if (isTransitioning || isCheckInActive) return RoomTone.transitioning;
+    if (isReserved) return RoomTone.reserved;
+    return RoomTone.available;
   }
 
   bool get isReserved {
@@ -370,13 +428,28 @@ class DashboardController extends GetxController {
           .toList();
 
       isDataStale.value = false;
+      isCalendarUnavailable.value = false;
       isOffline.value = false;
       isServerUnreachable.value = false;
+      displayBlock.value = null;
+      calendarOutage.succeeded();
       _lastSuccessfulFetchAt = DateTime.now();
       _consecutiveFailures = 0;
       return true;
     } catch (e) {
+      if (DisplayBlock.isCalendarUnavailable(e)) {
+        onCalendarUnavailable(e as ApiException, DateTime.now());
+        return false;
+      }
+
+      final block = DisplayBlock.fromError(e);
+      if (block != null) {
+        onDisplayBlocked(block, e is ApiException ? e.displayName : null);
+        return false;
+      }
+
       isDataStale.value = true;
+      isCalendarUnavailable.value = false;
       isOffline.value = _isNoInternetError(e);
       isServerUnreachable.value = !_isNoInternetError(e) && _isConnectivityError(e);
       _consecutiveFailures++;
@@ -384,10 +457,53 @@ class DashboardController extends GetxController {
     }
   }
 
+  /// The server answered that the display is paused. Not a failure: drop the old meetings, so
+  /// nothing suggests the room is in use or free, and keep polling at the normal pace, so the
+  /// display comes back within a minute or two of being resumed or upgraded.
+  void onDisplayBlocked(DisplayBlock block, String? roomName) {
+    _blockedRoomName = roomName;
+    displayBlock.value = block;
+    events.clear();
+    // The meetings are gone, so a calendar failure after the resume has nothing to fall back on.
+    calendarOutage.forget();
+    isDataStale.value = false;
+    isCalendarUnavailable.value = false;
+    isOffline.value = false;
+    isServerUnreachable.value = false;
+    _consecutiveFailures = 0;
+  }
+
+  /// The server answered, but could not read the room's calendar. Within the grace period the last
+  /// known meetings stay, marked as possibly outdated; after it, or with nothing read before, the
+  /// screen says the status is unknown, so an empty day never reads as a free room. Polling stays
+  /// at the normal pace, so the screen recovers within a minute or two of the calendar coming back.
+  void onCalendarUnavailable(ApiException error, DateTime now) {
+    _blockedRoomName = error.displayName ?? _blockedRoomName;
+    _consecutiveFailures = 0;
+    isOffline.value = false;
+    isServerUnreachable.value = false;
+
+    if (calendarOutage.failed(now)) {
+      displayBlock.value = DisplayBlock.calendarUnavailable;
+      events.clear();
+      isDataStale.value = false;
+      isCalendarUnavailable.value = false;
+    } else {
+      isDataStale.value = true;
+      isCalendarUnavailable.value = true;
+    }
+  }
+
   void switchRoom() {
     _pollingStopped = true;
     _clock?.cancel();
     _dataTimer?.cancel();
+
+    // Neutral on the room picker: the strips no longer say anything about a room.
+    if (_ledDriven) {
+      _ledDriven = false;
+      LedService.instance.apply(LedColor.white);
+    }
 
     Get.offAll(() => const DisplayPage());
   }
@@ -453,10 +569,16 @@ class DashboardController extends GetxController {
   void showCustomBookingModal(BuildContext context, bool isPhone, double cornerRadius) {
     showDialog(
       context: context,
-      builder: (context) => CustomBookingModal(
-        controller: this,
-        isPhone: isPhone,
-        cornerRadius: cornerRadius,
+      barrierColor: isGlassTheme ? GlassTokens.scrim : null,
+      // A dialog opens in a route of its own, outside the dashboard's scope, so it is handed the
+      // theme again here.
+      builder: (context) => GlassScope(
+        enabled: isGlassTheme,
+        child: CustomBookingModal(
+          controller: this,
+          isPhone: isPhone,
+          cornerRadius: cornerRadius,
+        ),
       ),
     );
   }
@@ -561,8 +683,48 @@ class DashboardController extends GetxController {
     }
   }
 
+  /// The factor for a text size step chosen in the dashboard. It multiplies the size the screen
+  /// already scales to, so a step means the same thing on a phone as on a large panel.
+  static double _fontScale(String? size) {
+    switch (size) {
+      case 'small':
+        return 0.85;
+      case 'large':
+        return 1.25;
+      case 'xlarge':
+        return 1.5;
+      case 'normal':
+      default:
+        return 1.0;
+    }
+  }
+
+  double get roomNameScale => _fontScale(globalSettings.value?.fontSizeRoomName);
+
+  double get clockScale => _fontScale(globalSettings.value?.fontSizeClock);
+
+  /// The meeting title, or the state text when the room is free.
+  double get titleScale => _fontScale(globalSettings.value?.fontSizeTitle);
+
+  /// The time, organizer and time left under the title.
+  double get detailsScale => _fontScale(globalSettings.value?.fontSizeDetails);
+
+  /// The action buttons under the meeting details: book, check in, extend and end.
+  double get buttonsScale => _fontScale(globalSettings.value?.fontSizeButtons);
+
+  /// The bottom toolbar: the next meeting and the View schedule button.
+  double get toolbarScale => _fontScale(globalSettings.value?.fontSizeToolbar);
+
+  /// The calendar widget beside or in the main panel.
+  double get calendarScale => _fontScale(globalSettings.value?.fontSizeCalendar);
+
   bool get extendEnabled {
     return globalSettings.value?.extendEnabled ?? false;
+  }
+
+  /// An all-day event already runs to midnight, so there is nothing to extend it by.
+  bool get canExtendCurrentEvent {
+    return extendEnabled && !(currentEvent?.isAllDay ?? false);
   }
 
 
