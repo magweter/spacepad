@@ -41,16 +41,28 @@ const timelineHelp = (value) => timelineOptions.find((o) => o.value === value)?.
         <SettingRow label="All-day events block the room" help="Turn off when the calendar holds all-day notes that are not bookings.">
             <Toggle v-model="form.all_day_events_block" label="All-day events block the room" />
         </SettingRow>
-        <SettingRow label="LED strips follow the room state" help="Philips signage displays (SICP) and Qbic TD-1050 or TD-1060 panels. No effect on other devices.">
-            <Toggle v-model="form.led_enabled" label="LED strips follow the room state" />
-        </SettingRow>
-        <div v-if="form.led_enabled" class="pt-3">
-            <FieldRow label="Qbic password" for="led_password" :error="form.errors.led_password"
-                :help="hasProfile
-                    ? 'Leave empty to use the profile password, or the factory default if the profile has none.'
-                    : 'The local API password for this panel. Leave empty for the factory default.'">
-                <input id="led_password" v-model="form.led_password" type="password" maxlength="64" autocomplete="new-password" :class="inputClass">
-            </FieldRow>
+        <!-- The password belongs to the LED toggle, so both sit in one row. -->
+        <div :class="['flex flex-col', form.led_enabled && 'pb-3']">
+            <SettingRow style="border-bottom: 0" label="LED strips follow the room state" help="For displays with LED strips around the screen: Philips signage displays and Qbic TD-1050 and TD-1060 panels. Other tablets ignore this setting.">
+                <Toggle v-model="form.led_enabled" label="LED strips follow the room state" />
+            </SettingRow>
+            <div v-if="form.led_enabled" class="flex flex-col gap-2 rounded-lg border border-line-soft bg-surface-raised p-3.5">
+                <label for="led_password" class="text-[13px] font-medium">
+                    Qbic panel password <span class="font-normal text-muted">(optional, Qbic panels only)</span>
+                </label>
+                <p class="text-xs text-muted">
+                    Spacepad sets the LED colour through the panel's built-in settings API, which asks for the
+                    panel's admin password. Philips displays don't need a password.
+                </p>
+                <p class="text-xs text-muted">
+                    {{ hasProfile
+                        ? 'Leave this empty to use the password from the profile, or the factory password when the profile has none. Only fill it in when the admin password on this panel was changed.'
+                        : 'Leave this empty when the panel still has its factory password. Only fill it in when someone changed the admin password on the panel.' }}
+                </p>
+                <input id="led_password" v-model="form.led_password" type="password" maxlength="64" autocomplete="new-password"
+                    placeholder="Factory password" :class="[inputClass, 'max-w-xs']">
+                <span v-if="form.errors.led_password" class="text-xs font-medium text-reserved-text">{{ form.errors.led_password }}</span>
+            </div>
         </div>
     </div>
 </template>

@@ -171,7 +171,7 @@ Neither the names nor these two are inherited from a profile: they belong to the
 | Show meeting location | On/off (default off) |
 | All-day events block the room | On/off (default on) |
 | LED strips follow the room state | On/off (default off), Philips SICP displays and Qbic TD-1050/TD-1060 panels |
-| Qbic password | The panel's local API password, including any spaces. An empty display password uses the linked profile's password if set, otherwise the factory default. An empty profile password uses the factory default. |
+| Qbic panel password | Optional, Qbic panels only: the admin password of the panel's built-in settings API, which sets the LED colour. Only needed when it was changed from the factory password. Spaces count. An empty display password uses the linked profile's password if set, otherwise the factory default. An empty profile password uses the factory default. |
 | Hide admin actions | On/off |
 | Border thickness | Small / Medium / Large |
 
