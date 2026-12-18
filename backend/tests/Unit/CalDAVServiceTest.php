@@ -163,3 +163,60 @@ test('caldav leaves out a calendar it cannot place on the server and lists the o
         ['id' => $origin.'/dav/calendars/user/boardroom/', 'name' => 'Boardroom', 'description' => ''],
     ]);
 });
+
+function caldavServiceOn(string $url): array
+{
+    $account = new CalDAVAccount(['url' => $url, 'username' => 'user', 'password' => 'password']);
+    $client = Mockery::mock(Client::class.'[send]', [['baseUri' => rtrim($url, '/')]]);
+    $service = Mockery::mock(CalDAVService::class)->makePartial()->shouldAllowMockingProtectedMethods();
+    $service->shouldReceive('makeClient')->andReturn($client);
+
+    return [$service, $client, $account];
+}
+
+// Refused before any request: the client is told to expect none.
+test('caldav sends nothing for a calendar that is not on the account server', function (string $calendarId) {
+    [$service, $client, $account] = caldavServiceOn('https://dav.example.test:8443/dav');
+    $client->shouldNotReceive('send');
+    $start = Carbon::parse('2026-12-13T14:00:00Z');
+
+    expect(fn () => $service->fetchEvents($account, $calendarId, $start, $start->copy()->addHour()))
+        ->toThrow(Exception::class);
+    expect(fn () => $service->createEvent($account, $calendarId, 'Booked', $start, $start->copy()->addHour()))
+        ->toThrow(Exception::class);
+    expect(fn () => $service->deleteEvent($account, $calendarId, 'event-1'))
+        ->toThrow(Exception::class);
+})->with([
+    'another host' => ['http://10.0.0.5/admin/'],
+    'same host, another port' => ['https://dav.example.test/calendars/user/work/'],
+    'same host, another scheme' => ['http://dav.example.test:8443/calendars/user/work/'],
+    'protocol-relative' => ['//internal.example.test/calendars/'],
+    'host hidden behind user info' => ['https://dav.example.test:8443@internal.example.test/calendars/'],
+    'look-alike host' => ['https://dav.example.test:8443.internal.example.test/calendars/'],
+]);
+
+test('caldav still reads, books and deletes on a calendar of the account server', function (string $calendarId) {
+    $origin = 'https://dav.example.test:8443';
+    [$service, $client, $account] = caldavServiceOn($origin.'/dav');
+    $start = Carbon::parse('2026-12-13T14:00:00Z');
+
+    $client->shouldReceive('send')->once()->ordered()
+        ->with(Mockery::on(fn (RequestInterface $request) => $request->getMethod() === 'REPORT'
+            && $request->getUrl() === $origin.'/dav/calendars/user/work/'))
+        ->andReturn(caldavPropertyResponse('/dav/calendars/user/work/', ''));
+    $client->shouldReceive('send')->once()->ordered()
+        ->with(Mockery::on(fn (RequestInterface $request) => $request->getMethod() === 'PUT'
+            && str_starts_with($request->getUrl(), $origin.'/dav/calendars/user/work/')))
+        ->andReturn(new Response(201));
+    $client->shouldReceive('send')->once()->ordered()
+        ->with(Mockery::on(fn (RequestInterface $request) => $request->getMethod() === 'DELETE'
+            && $request->getUrl() === $origin.'/dav/calendars/user/work/event-1.ics'))
+        ->andReturn(new Response(204));
+
+    expect($service->fetchEvents($account, $calendarId, $start, $start->copy()->addHour()))->toBe([]);
+    expect($service->createEvent($account, $calendarId, 'Booked', $start, $start->copy()->addHour()))->toBeString();
+    $service->deleteEvent($account, $calendarId, 'event-1');
+})->with([
+    'stored as a path (calendars saved before discovery)' => ['/dav/calendars/user/work/'],
+    'stored as an address on the server' => ['https://dav.example.test:8443/dav/calendars/user/work/'],
+]);
