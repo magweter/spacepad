@@ -504,9 +504,9 @@ class GoogleService
      *
      * Deliberately local-only: we never call channels.stop(). Google channels carry their own
      * expiration and lapse on their own, and the API docs treat stop() as an optional way to
-     * end a channel early. A renewal either runs once the channel has expired (then Google has
-     * dropped it and stop() can only answer 404, the noise this used to generate) or replaces
-     * it a few hours early, leaving the old one to lapse. A channel we outlive is harmless:
+     * end a channel early. Renewals only run once the subscription has already expired, so by
+     * then Google has dropped the channel and stop() can only answer 404 — which is exactly
+     * the noise this used to generate. A channel we outlive is harmless anyway:
      * GoogleWebhookController ignores notifications whose channel ID it doesn't recognise.
      */
     public function deleteEventSubscription(EventSubscription $eventSubscription): void
