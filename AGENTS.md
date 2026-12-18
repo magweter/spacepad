@@ -98,18 +98,20 @@ any other flags. The app then opens straight on the dashboard of that display.
   `--url=http://10.0.2.2:8000` for an Android emulator.
 - It refuses to run when `APP_ENV=production`.
 
-## LED test build (Philips SICP)
+## LED test build (Philips SICP, Qbic)
 
 The live integration lives in `app/lib/services/led_service.dart` and is switched on per display with the
 "Device LED strips" setting (`led_enabled`, Display section). The hardware is reached through
 a driver in `app/lib/services/led/`: Qbic panels (picked by Android manufacturer, brand or a TD-xxxx model name) use their
 local API on `localhost:8080` with the `led_password` setting (default `12345678`); everything else uses the
-same SICP service as the test page below. All share the colours in `app/lib/models/led_color.dart`.
+same SICP service as the test page below. The Qbic API itself is `app/lib/services/qbic_service.dart`,
+shared with the test page. All share the colours in `app/lib/models/led_color.dart`.
 
-A temporary test page for the LED strips on Philips displays (spec:
+A temporary test page for the LED strips on Philips displays and Qbic panels (spec:
 `.claude/specs/led-test-spec.md`). It only exists when built with `--dart-define=LED_TEST=true`;
 all references sit behind the `const` flag in `app/lib/build_flags.dart`, so a normal build
-tree-shakes it out. The entry is a "LED test" button on the display picker (`DisplayPage`).
+tree-shakes it out. The entry is a "LED test" button on the display picker (`DisplayPage`). The page
+starts on Qbic when the device reports itself as Qbic, else on Philips; the customer can switch.
 
 - Build the APK for the customer: `tools/build_led_test.sh` (also passes `APP_VERSION`).
 - Test without hardware: `python3 tools/fake_sicp_server.py` (port 5000, `--mode nack|nav|silent`
@@ -117,4 +119,5 @@ tree-shakes it out. The entry is a "LED test" button on the display picker (`Dis
   `fvm flutter run -d <emulator> --dart-define=LED_TEST=true`.
 - Qbic panels without hardware: `python3 tools/fake_qbic_server.py` (port 8080, factory password,
   `--password`, `--token-ttl` to test token renewal, `--mode error|slow|noleds|badjson` for failure
-  cases). It prints every colour it receives. The driver is only picked on a device that reports itself as Qbic.
+  cases). It prints every colour it receives. The live driver is only picked on a device that reports
+  itself as Qbic; the test page can be switched to Qbic by hand (`adb reverse tcp:8080 tcp:8080`).
