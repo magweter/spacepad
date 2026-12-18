@@ -30,7 +30,7 @@ class EventSubscription extends Model
 
     public function scopeExpired(Builder $query)
     {
-        return $query->where('expiration', '<=', now()->toAtomString());
+        return $query->where('expiration', '<=', now());
     }
 
     public function outlookAccount(): BelongsTo

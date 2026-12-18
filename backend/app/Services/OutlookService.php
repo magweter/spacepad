@@ -18,6 +18,22 @@ use Illuminate\Support\Facades\Http;
 
 class OutlookService
 {
+    /**
+     * How long a Graph subscription on calendar events lives. Kept short on purpose: renewing also
+     * refreshes the token Graph uses to deliver to our endpoint, and Graph only retries a delivery
+     * for four hours once that token has expired.
+     */
+    public const SUBSCRIPTION_LIFETIME_HOURS = 3;
+
+    /** renewEventSubscription(): extended, the subscription keeps its ID. */
+    public const RENEW_EXTENDED = 'extended';
+
+    /** renewEventSubscription(): Graph no longer knows the subscription; only a new one will do. */
+    public const RENEW_GONE = 'gone';
+
+    /** renewEventSubscription(): failed for another reason (network, throttling, 5xx); try again later. */
+    public const RENEW_FAILED = 'failed';
+
     const OAUTH_SCOPES_READ = 'openid email profile offline_access User.Read Calendars.Read.Shared Place.Read.All';
 
     const OAUTH_SCOPES_WRITE = 'openid email profile offline_access User.Read Calendars.ReadWrite.Shared Calendars.Read.Shared Place.Read.All';
@@ -643,7 +659,7 @@ class OutlookService
             'resource' => $resource,
             'changeType' => 'created,updated,deleted',
             'notificationUrl' => config('services.azure_ad.webhook_url'),
-            'expirationDateTime' => now()->addHours(3)->toISOString(),
+            'expirationDateTime' => now()->addHours(self::SUBSCRIPTION_LIFETIME_HOURS)->toISOString(),
             'includeResourceData' => 'false',
         ];
 
@@ -705,6 +721,54 @@ class OutlookService
         logger()->info('Outlook subscription created', ['subscription_id' => Arr::get($responseBody, 'id')]);
 
         return $eventSubscription;
+    }
+
+    /**
+     * Push a live subscription's expiry out again with a PATCH. It keeps its ID, so there is no
+     * moment without a subscription, and Graph skips the validation round trip a new one needs.
+     *
+     * Returns RENEW_GONE only when Graph says it no longer knows the subscription (404); then a
+     * new one has to be created. Any other failure returns RENEW_FAILED: the subscription is
+     * still live, so the caller keeps it and tries again on a later run.
+     */
+    public function renewEventSubscription(OutlookAccount $outlookAccount, EventSubscription $eventSubscription): string
+    {
+        try {
+            $this->ensureAuthenticated($outlookAccount);
+
+            $expiration = now()->addHours(self::SUBSCRIPTION_LIFETIME_HOURS);
+            $response = Http::withToken($outlookAccount->token)
+                ->patch("https://graph.microsoft.com/v1.0/subscriptions/{$eventSubscription->subscription_id}", [
+                    'expirationDateTime' => $expiration->toISOString(),
+                ]);
+        } catch (Exception $e) {
+            logger()->warning('Extending Outlook subscription failed', [
+                'subscription_id' => $eventSubscription->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return self::RENEW_FAILED;
+        }
+
+        if ($response->status() === 404) {
+            return self::RENEW_GONE;
+        }
+
+        if ($response->failed()) {
+            logger()->warning('Extending Outlook subscription failed', [
+                'subscription_id' => $eventSubscription->id,
+                'status' => $response->status(),
+                'error' => Arr::get($response->json() ?? [], 'error.message'),
+            ]);
+
+            return self::RENEW_FAILED;
+        }
+
+        $eventSubscription->update([
+            'expiration' => Carbon::parse($response->json('expirationDateTime') ?? $expiration),
+        ]);
+
+        return self::RENEW_EXTENDED;
     }
 
     /**

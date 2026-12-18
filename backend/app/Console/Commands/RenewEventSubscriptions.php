@@ -10,6 +10,7 @@ use App\Models\GoogleAccount;
 use App\Services\OutlookService;
 use App\Services\GoogleService;
 use Illuminate\Console\Command;
+use Illuminate\Support\Carbon;
 use App\Enums\AccountStatus;
 use Illuminate\Support\Str;
 
@@ -30,6 +31,13 @@ class RenewEventSubscriptions extends Command
     protected $description = 'Renew all expired event subscriptions';
 
     /**
+     * A live Outlook subscription is extended (PATCH) once it has less than this left. With a
+     * three-hour lifetime that is a PATCH about every two hours, and a failed one has the rest of
+     * this hour of every-minute runs to succeed before the subscription would lapse.
+     */
+    private const OUTLOOK_RENEW_BEFORE_MINUTES = 60;
+
+    /**
      * Execute the console command.
      */
     public function handle(OutlookService $outlookService, GoogleService $googleService): void
@@ -43,10 +51,15 @@ class RenewEventSubscriptions extends Command
                     $query->where('status', AccountStatus::CONNECTED);
                 });
             })
-            ->expired()
+            ->where(function ($query) {
+                // Google channels are replaced once expired; Outlook ones are extended before that.
+                $query->expired()
+                    ->orWhere(fn ($query) => $query->whereNotNull('outlook_account_id')
+                        ->where('expiration', '<=', now()->addMinutes(self::OUTLOOK_RENEW_BEFORE_MINUTES)));
+            })
             ->get();
 
-        logger()->info('Renewing ' . $expiredSubscriptions->count() . ' expired subscriptions');
+        logger()->info('Renewing ' . $expiredSubscriptions->count() . ' expiring subscriptions');
         foreach ($expiredSubscriptions as $expiredSubscription) {
             try {
                 $display = $expiredSubscription->display;
@@ -192,6 +205,18 @@ class RenewEventSubscriptions extends Command
      */
     private function renewOutlookEventSubscription(OutlookAccount $outlookAccount, Display $display, EventSubscription $eventSubscription, OutlookService $outlookService): void
     {
+        // Still live: extend it in place, so the display is never without webhooks. Only when
+        // Graph no longer knows it, or it has already expired, is it replaced below.
+        if (Carbon::parse($eventSubscription->expiration)->isFuture()) {
+            $result = $outlookService->renewEventSubscription($outlookAccount, $eventSubscription);
+
+            if ($result !== OutlookService::RENEW_GONE) {
+                // Extended, or a passing failure: the subscription still works, and the next run
+                // tries again while it has time left.
+                return;
+            }
+        }
+
         try {
             // useApi=true so Microsoft is also told to remove the subscription.
             // deleteEventSubscription does not check the HTTP response, so a 404
