@@ -5,7 +5,8 @@ import 'package:http/http.dart' as http;
 import 'package:spacepad/models/led_color.dart';
 import 'package:spacepad/services/led/led_driver.dart';
 
-/// Qbic TD-1050 and TD-1060 panels: the LEDs sit behind the panel's local REST API on port 8080.
+/// Qbic panels (TD-1050, TD-1060, TD-1070, ...): the LEDs sit behind the panel's local REST API on
+/// port 8080.
 ///
 /// The API wants an OAuth token for the admin account. The panel lists its LEDs once; every
 /// colour is then sent to each of them.
@@ -20,11 +21,20 @@ class QbicLedDriver implements LedDriver {
 
   static final Uri baseUri = Uri.parse('http://localhost:8080');
 
-  static final RegExp _models = RegExp(r'^(qbic)?td(1050|1060)(slim|pro)?$');
+  /// Qbic's model names: "TD-1060 Slim", "TD-1070 Lite", "Qbic TD-1050 Pro".
+  static final RegExp _model = RegExp(r'^(qbic)?td\d{4}');
 
-  /// Whether an Android model name (e.g. "TD-1060 Slim") is a Qbic panel with LEDs.
-  static bool supportsModel(String model) =>
-      _models.hasMatch(model.toLowerCase().replaceAll(RegExp(r'[\s_-]'), ''));
+  /// Whether the Android device info says this is a Qbic panel. Not limited to the models we
+  /// tested, so a newer panel with the same API works too; one without it fails like any panel
+  /// that does not answer.
+  static bool supportsDevice(
+      {String manufacturer = '', String brand = '', String model = ''}) {
+    String norm(String value) =>
+        value.toLowerCase().replaceAll(RegExp(r'[\s_-]'), '');
+    return norm(manufacturer).contains('qbic') ||
+        norm(brand).contains('qbic') ||
+        _model.hasMatch(norm(model));
+  }
 
   final http.Client Function() _client;
   final Duration timeout;

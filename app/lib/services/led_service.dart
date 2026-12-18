@@ -91,13 +91,18 @@ class LedService {
     _lastSentAt = _now();
   }
 
-  /// Qbic panels are recognised by their model name. Everything else gets SICP, the hardware this
+  /// Qbic panels are recognised by their manufacturer, brand or model name. Everything else gets SICP, the hardware this
   /// was first built for; a tablet without strips simply finds nobody listening.
   static Future<LedDriver> _detectDriver() async {
     if (Platform.isAndroid) {
       try {
-        final model = (await DeviceInfoPlugin().androidInfo).model;
-        if (QbicLedDriver.supportsModel(model)) return QbicLedDriver();
+        final info = await DeviceInfoPlugin().androidInfo;
+        if (QbicLedDriver.supportsDevice(
+            manufacturer: info.manufacturer,
+            brand: info.brand,
+            model: info.model)) {
+          return QbicLedDriver();
+        }
       } catch (_) {
         // No model to go by: fall back to SICP below.
       }

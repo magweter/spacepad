@@ -669,7 +669,7 @@ class DisplaySettings
     /**
      * Whether the LED strips on the display housing follow the room state.
      *
-     * Philips signage displays (SICP) and Qbic TD-1050/TD-1060 panels have such strips; on any
+     * Philips signage displays (SICP) and Qbic panels have such strips; on any
      * other device the tablet quietly finds nothing listening and leaves it at that. Off by default
      * so a tablet never pokes at a port nobody asked it to.
      */

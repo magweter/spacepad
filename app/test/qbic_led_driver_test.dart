@@ -9,18 +9,31 @@ import 'package:spacepad/models/led_color.dart';
 import 'package:spacepad/services/led/qbic_led_driver.dart';
 
 void main() {
-  test('recognises the Qbic panels with LEDs by their model name', () {
+  test('recognises any Qbic panel by its model name', () {
     for (final model in [
       'TD-1050',
       'TD-1060 Slim',
       'Qbic TD-1060 Pro',
-      'td1060_slim'
+      'td1060_slim',
+      'TD-1070',
+      'TD-1070 Lite',
     ]) {
-      expect(QbicLedDriver.supportsModel(model), isTrue, reason: model);
+      expect(QbicLedDriver.supportsDevice(model: model), isTrue, reason: model);
     }
-    for (final model in ['TD-1070', 'Pixel 8', '10BDL3051T']) {
-      expect(QbicLedDriver.supportsModel(model), isFalse, reason: model);
+    for (final model in ['Pixel 8', '10BDL3051T', 'SM-T510']) {
+      expect(QbicLedDriver.supportsDevice(model: model), isFalse,
+          reason: model);
     }
+  });
+
+  test('recognises a Qbic panel by its manufacturer or brand', () {
+    expect(QbicLedDriver.supportsDevice(manufacturer: 'Qbic', model: 'rk3566'),
+        isTrue);
+    expect(QbicLedDriver.supportsDevice(brand: 'QBIC', model: 'X'), isTrue);
+    expect(
+        QbicLedDriver.supportsDevice(
+            manufacturer: 'Philips', brand: 'Philips', model: '10BDL4551T'),
+        isFalse);
   });
 
   group('show', () {
