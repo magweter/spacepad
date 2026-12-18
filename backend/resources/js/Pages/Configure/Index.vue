@@ -1,8 +1,12 @@
 <script setup>
-// Configure one display: its names, then each settings section, saved on its own. A section with
-// a linked profile either follows that profile or holds its own values; saving a section is what
-// gives it its own values, and "Follow profile" drops them again. The tablet preview follows the
-// form as you edit.
+// Customize one display: how it looks and behaves. The profile it follows, then each settings
+// section, saved on its own. A section with a linked profile either follows that profile or holds
+// its own values; saving a section is what gives it its own values, and "Follow profile" drops
+// them again. The tablet preview follows the form as you edit.
+//
+// The display's details (names, location, seats, calendar) are not fields here: they are shown for
+// reference and change in the same Edit details window the Displays page opens, so every setting
+// has exactly one place.
 import { computed, reactive, ref } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import PortalShell from '../../Components/PortalShell.vue';
@@ -20,11 +24,13 @@ import DisplayFields from './Partials/DisplayFields.vue';
 import TextsFields from './Partials/TextsFields.vue';
 import BrandingFields from './Partials/BrandingFields.vue';
 import AdvertisementFields from './Partials/AdvertisementFields.vue';
-import { inputClass, keysFor, numberClass, uploadFields } from './Partials/fields';
+import Icon from '../../Components/Icon.vue';
+import EditDisplayModal from '../Displays/Partials/EditDisplayModal.vue';
+import { inputClass, keysFor, uploadFields } from './Partials/fields';
 import { usePreviewImages } from './Partials/useSettingsPreview';
 
 const props = defineProps({
-    shell: Object, display: Object, profile: Object, sections: Object, values: Object, images: Object, options: Object, urls: Object,
+    shell: Object, display: Object, edit: Object, profiles: Array, profile: Object, sections: Object, values: Object, images: Object, options: Object, urls: Object,
 });
 
 const fields = { behavior: BehaviorFields, display: DisplayFields, texts: TextsFields, branding: BrandingFields, advertisement: AdvertisementFields };
@@ -73,25 +79,25 @@ function resetAll() {
     });
 }
 
-// Location and seats start from the calendar provider's floor and capacity for the room when the
-// display has none yet; nothing is stored until Save, so the form counts as changed from the start.
-const suggestion = props.display.roomSuggestion || {};
-const suggestedLocation = props.display.location == null && suggestion.location ? suggestion.location : null;
-const suggestedCapacity = props.display.capacity == null && suggestion.capacity ? suggestion.capacity : null;
-const names = useForm({
-    name: props.display.name,
-    display_name: props.display.roomName || '',
-    location: props.display.location ?? '',
-    capacity: props.display.capacity ?? '',
-});
-if (suggestedLocation) names.location = suggestedLocation;
-if (suggestedCapacity) names.capacity = suggestedCapacity;
-const saveNames = () => names.put(props.urls.rename, { preserveScroll: true, onSuccess: () => names.defaults() });
+// The Edit details window, opened from the Details card. Saving reloads the page with the new
+// names, so the preview picks them up.
+const editing = ref(null);
+
+// Which profile this display follows. Changing it saves straight away: sections with their own
+// values keep them, the rest follow the new profile (or, without one, the defaults).
+const profileForm = useForm({ display_profile_id: props.profile?.id ?? '' });
+const profileChanged = computed(() => String(profileForm.display_profile_id || '') !== String(props.profile?.id ?? ''));
+function saveProfile() {
+    profileForm
+        .transform((d) => ({ display_profile_id: d.display_profile_id || null }))
+        .put(props.urls.profile, { preserveScroll: true, onSuccess: () => { profileForm.defaults({ display_profile_id: props.profile?.id ?? '' }); refresh(Object.keys(forms)); } });
+}
 
 // The line under the room name on the tablet, as the app joins it.
 const subline = computed(() => {
-    const seats = Number(names.capacity) > 0 ? `${names.capacity} ${Number(names.capacity) === 1 ? 'seat' : 'seats'}` : null;
-    return [String(names.location || '').trim(), seats].filter(Boolean).join(', ');
+    const capacity = Number(props.display.capacity);
+    const seats = capacity > 0 ? `${capacity} ${capacity === 1 ? 'seat' : 'seats'}` : null;
+    return [String(props.display.location || '').trim(), seats].filter(Boolean).join(', ');
 });
 
 // Everything the preview needs, straight from the forms.
@@ -106,7 +112,8 @@ const chip = computed(() => {
 });
 
 const nav = computed(() => [
-    { id: 'general', label: 'General', note: names.isDirty ? 'Unsaved' : null },
+    { id: 'details', label: 'Details' },
+    ...(props.urls.profile ? [{ id: 'profile', label: 'Profile', note: profileChanged.value ? 'Unsaved' : null }] : []),
     ...Object.entries(props.sections).map(([key, s]) => ({ id: key, label: s.label, note: forms[key].isDirty ? 'Unsaved' : null })),
 ]);
 
@@ -116,15 +123,15 @@ const status = computed(() => {
 });
 // Save this display's settings as a new profile that it then follows.
 const saveAsProfile = ref(false);
-const profileForm = useForm({ name: '' });
+const newProfileForm = useForm({ name: '' });
 function openSaveAsProfile() {
-    profileForm.reset();
-    profileForm.clearErrors();
-    profileForm.name = `${props.display.name} settings`;
+    newProfileForm.reset();
+    newProfileForm.clearErrors();
+    newProfileForm.name = `${props.display.name} settings`;
     saveAsProfile.value = true;
 }
 function createProfile() {
-    profileForm.post(props.urls.saveAsProfile, {
+    newProfileForm.post(props.urls.saveAsProfile, {
         preserveScroll: true,
         onSuccess: () => { saveAsProfile.value = false; refresh(Object.keys(forms)); },
     });
@@ -156,39 +163,32 @@ const errorBag = computed(() => Object.values(forms).map((f) => f.errors.error).
                 <SectionNav :items="nav" />
 
                 <div class="flex max-w-[600px] min-w-0 flex-[1_1_380px] flex-col gap-5">
-                    <SectionCard id="general" title="General" description="The names of this display and where the room is. Calendar and status are shown for reference.">
-                        <div class="flex flex-col gap-3">
-                            <FieldRow label="Display name" for="name" help="Only used in the portal, to tell displays apart." :error="names.errors.name">
-                                <input id="name" v-model="names.name" type="text" maxlength="255" required :class="inputClass">
-                            </FieldRow>
-                            <FieldRow label="Room name" for="display_name" help="Shown in the top right corner of the tablet." :error="names.errors.display_name">
-                                <input id="display_name" v-model="names.display_name" type="text" maxlength="255" required :class="inputClass">
-                            </FieldRow>
-                            <FieldRow label="Location" for="location" :error="names.errors.location"
-                                      :help="suggestedLocation ? 'Filled in from your calendar. Save to keep it.' : 'Optional. Shown under the room name, for example Floor 1.'">
-                                <input id="location" v-model="names.location" type="text" maxlength="64" placeholder="Floor 1" :class="inputClass">
-                            </FieldRow>
-                            <FieldRow label="Seats" for="capacity" :error="names.errors.capacity"
-                                      :help="suggestedCapacity ? 'Filled in from your calendar. Save to keep it.' : 'Optional. Shown under the room name.'">
-                                <input id="capacity" v-model="names.capacity" type="number" min="1" max="999" placeholder="12" :class="numberClass">
-                            </FieldRow>
-                        </div>
+                    <SectionCard id="details" title="Details" description="The names of this display, where the room is and which calendar it shows.">
+                        <dl class="grid grid-cols-1 gap-x-6 gap-y-3 text-[13px] sm:grid-cols-2">
+                            <div class="flex flex-col gap-0.5"><dt class="text-muted">Name in the portal</dt><dd class="truncate font-medium">{{ display.name }}</dd></div>
+                            <div class="flex flex-col gap-0.5"><dt class="text-muted">Room name on the tablet</dt><dd class="truncate font-medium">{{ display.roomName || '-' }}</dd></div>
+                            <div class="flex flex-col gap-0.5"><dt class="text-muted">Location and seats</dt><dd class="truncate font-medium">{{ subline || '-' }}</dd></div>
+                            <div class="flex flex-col gap-0.5"><dt class="text-muted">Calendar</dt><dd class="truncate font-medium">{{ display.calendar || '-' }}</dd></div>
+                        </dl>
                         <template #footer>
-                            <Button size="sm" :disabled="names.processing || !names.isDirty" @click="saveNames">Save</Button>
+                            <Button variant="secondary" size="sm" @click="editing = edit"><Icon name="pencil" :size="14" />Edit details</Button>
                         </template>
                     </SectionCard>
-
-                    <Notice v-if="profile" tone="info" :title="`This display follows ${profile.name}`">
-                        Each section below follows the profile until you save it here; then that section has its own values and the others keep following.
-                        <Link :href="profile.editUrl" class="font-semibold underline">Edit the profile</Link>
-                    </Notice>
-                    <Notice v-else tone="neutral" title="This display is not linked to a profile">
-                        Everything below applies to this display only. A profile makes it easy to give many displays the same settings.
-                        <button v-if="urls.saveAsProfile" type="button" class="font-semibold underline" @click="openSaveAsProfile">Save these settings as a profile</button>
-                        <template v-if="urls.saveAsProfile"> or </template>
-                        <Link :href="urls.back" class="font-semibold underline">{{ urls.saveAsProfile ? 'link one from the Displays page' : 'Link one from the Displays page' }}</Link>.
-                    </Notice>
-
+                    <SectionCard v-if="urls.profile" id="profile" title="Profile" description="Where the settings below come from. A profile keeps many displays in step.">
+                        <FieldRow label="Follows" for="display_profile_id"
+                                  :help="profiles.length ? 'Sections with their own settings keep them. The rest follow the profile, or the defaults without one.' : 'There are no profiles yet. Save these settings as one to give other displays the same look.'">
+                            <select id="display_profile_id" v-model="profileForm.display_profile_id" :class="inputClass">
+                                <option value="">No profile</option>
+                                <option v-for="p in profiles" :key="p.id" :value="p.id">{{ p.name }}</option>
+                            </select>
+                        </FieldRow>
+                        <template #footer>
+                            <Link v-if="profile && !profileChanged" :href="profile.editUrl" class="mr-auto text-xs font-semibold text-navy hover:underline">Edit {{ profile.name }}</Link>
+                            <button v-if="!profiles.length && urls.saveAsProfile" type="button" class="mr-auto text-xs font-semibold text-navy hover:underline" @click="openSaveAsProfile">Save these settings as a profile</button>
+                            <Button v-if="profileChanged" variant="ghost" size="sm" @click="profileForm.reset()">Discard</Button>
+                            <Button size="sm" :disabled="profileForm.processing || !profileChanged" @click="saveProfile">Save profile</Button>
+                        </template>
+                    </SectionCard>
                     <SectionCard v-for="(section, key) in sections" :id="key" :key="key" :title="section.label" :description="section.description">
                         <template v-if="profile" #state>
                             <Chip v-if="section.follows" tone="available">Follows profile</Chip>
@@ -210,7 +210,7 @@ const errorBag = computed(() => Object.values(forms).map((f) => f.errors.error).
                 </div>
 
                 <aside aria-label="Live preview" class="sticky top-6 flex max-w-[640px] min-w-0 flex-[1_1_420px] flex-col gap-3.5">
-                    <TabletPreview :settings="settings" :room="names.display_name || display.name" :subline="subline"
+                    <TabletPreview :settings="settings" :room="display.roomName || display.name" :subline="subline"
                                    :logo="preview.logo.value" :background="preview.background.value" :advertisement="preview.advertisement.value" />
 
                     <div class="sp-card flex flex-col gap-2 px-[18px] py-3.5 text-[13px]">
@@ -222,7 +222,6 @@ const errorBag = computed(() => Object.values(forms).map((f) => f.errors.error).
                             </span>
                         </div>
                         <div v-if="display.device?.lastSeen" class="flex justify-between gap-3"><span class="text-muted">Last seen</span><span class="font-medium">{{ display.device.lastSeen }}</span></div>
-                        <div class="flex justify-between gap-3"><span class="text-muted">Calendar</span><span class="truncate font-medium">{{ display.calendar || '-' }}</span></div>
                         <div class="flex justify-between gap-3"><span class="text-muted">Status</span><span class="font-medium">{{ display.statusLabel || '-' }}</span></div>
                         <div class="flex justify-between gap-3"><span class="text-muted">Last sync</span><span class="font-medium">{{ display.lastSync || 'Never' }}</span></div>
                         <p class="border-t border-line-soft pt-2 text-xs text-muted">Saved changes reach the tablet within a minute.</p>
@@ -241,14 +240,15 @@ const errorBag = computed(() => Object.values(forms).map((f) => f.errors.error).
         <Modal :open="saveAsProfile" title="Save as profile" @close="saveAsProfile = false">
             <form id="save-as-profile" class="flex flex-col gap-3" @submit.prevent="createProfile">
                 <p class="text-[13px] text-ink-2">A new profile gets all settings of {{ display.name }}, including its logo and background. This display then follows the profile, so you can give other displays the same settings in one go.</p>
-                <FieldRow label="Profile name" for="profile_name" :error="profileForm.errors.name">
-                    <input id="profile_name" v-model="profileForm.name" type="text" maxlength="255" required :class="inputClass">
+                <FieldRow label="Profile name" for="profile_name" :error="newProfileForm.errors.name">
+                    <input id="profile_name" v-model="newProfileForm.name" type="text" maxlength="255" required :class="inputClass">
                 </FieldRow>
             </form>
             <template #footer>
                 <Button variant="secondary" @click="saveAsProfile = false">Cancel</Button>
-                <Button type="submit" form="save-as-profile" :disabled="profileForm.processing || !profileForm.name.trim()">Create profile</Button>
+                <Button type="submit" form="save-as-profile" :disabled="newProfileForm.processing || !newProfileForm.name.trim()">Create profile</Button>
             </template>
         </Modal>
+        <EditDisplayModal :edit="editing" @close="editing = null" />
     </PortalShell>
 </template>

@@ -10,6 +10,7 @@ use App\Models\DisplayProfile;
 use App\Models\DisplaySetting;
 use App\Services\ImageService;
 use App\Services\RoomDetailsService;
+use App\Support\DisplayEdit;
 use App\Support\DisplaySettingsForm;
 use App\Support\PortalShell;
 use Illuminate\Http\RedirectResponse;
@@ -59,8 +60,12 @@ class DisplaySettingsController extends Controller
 
         $device = Device::where('display_id', $display->id)->orderByDesc('last_activity_at')->first();
 
-        // No profile picker: linking and unlinking live on the Displays page, which can do it for
-        // several displays at once. This screen only reports which profile is followed.
+        // The profile is picked here too, not only in bulk on the Displays page: it is where the
+        // settings below come from, so it belongs with them.
+        $profiles = DisplayProfile::where('workspace_id', $display->workspace_id)->orderBy('name')->get(['id', 'name']);
+
+        // This page is about look and behaviour. The basics (names, location, seats, calendar) are
+        // only shown here, and change in the same Edit details window the Displays page opens.
         return Inertia::render('Configure/Index', [
             'shell' => PortalShell::for($request, $workspace, 'displays'),
             'display' => [
@@ -69,8 +74,6 @@ class DisplaySettingsController extends Controller
                 'roomName' => $display->display_name,
                 'location' => $display->location,
                 'capacity' => $display->capacity,
-                // Floor and seats from the calendar provider, offered for the empty fields above.
-                'roomSuggestion' => $roomSuggestion,
                 'status' => $display->status?->value,
                 'statusLabel' => $display->status?->label(),
                 'calendar' => $display->calendar?->name,
@@ -81,7 +84,10 @@ class DisplaySettingsController extends Controller
                     'online' => $device->last_activity_at?->gt(now()->subMinutes(10)) ?? false,
                 ] : null,
             ],
+            'edit' => DisplayEdit::payload($display, $roomSuggestion),
+            'profiles' => $profiles->map(fn ($p) => ['id' => $p->id, 'name' => $p->name])->values()->all(),
             'profile' => $profile ? [
+                'id' => $profile->id,
                 'name' => $profile->name,
                 'editUrl' => route('profiles.edit', $profile),
                 'deviates' => DisplaySettings::deviatesFromProfile($display),
@@ -92,7 +98,7 @@ class DisplaySettingsController extends Controller
             'options' => DisplaySettingsForm::options(),
             'urls' => [
                 'back' => route('displays.index'),
-                'rename' => route('displays.update', $display),
+                'profile' => route('displays.profile.update', $display),
                 'resetToProfile' => route('displays.settings.reset-to-profile', $display),
                 'profiles' => route('profiles.index'),
                 'saveAsProfile' => $request->user()->can('create', DisplayProfile::class) ? route('displays.save-as-profile', $display) : null,
@@ -123,7 +129,7 @@ class DisplaySettingsController extends Controller
         $display->touch();
 
         return redirect()->route('displays.configure', $display)
-            ->with('success', 'Profile link updated successfully.');
+            ->with('success', $display->display_profile_id ? 'This display now follows the profile.' : 'This display no longer follows a profile.');
     }
 
     /**

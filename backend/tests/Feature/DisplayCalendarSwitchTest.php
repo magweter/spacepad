@@ -65,3 +65,19 @@ test('a room or calendar must be picked', function () {
         ->put(route('displays.calendar.update', $this->display), ['provider' => 'caldav', 'account' => $this->account->id])
         ->assertSessionHasErrors(['room', 'calendar']);
 });
+
+// The Edit details window opens on the Displays page, the overview and Customize. Saving it, names
+// or calendar, must land back on the page it was opened from, never on another one.
+test('saving Edit details returns to the page it was opened from', function (string $page) {
+    $from = $page === 'displays.configure' ? route($page, $this->display) : route($page);
+
+    $this->actingAs($this->user)->from($from)
+        ->put(route('displays.update', $this->display), ['name' => 'Renamed', 'display_name' => 'Room'])
+        ->assertRedirect($from);
+
+    $this->actingAs($this->user)->from($from)
+        ->put(route('displays.calendar.update', $this->display), [
+            'provider' => 'caldav', 'account' => $this->account->id, 'calendar' => 'new-cal,Boardroom',
+        ])
+        ->assertRedirect($from);
+})->with(['displays.index', 'dashboard', 'displays.configure']);

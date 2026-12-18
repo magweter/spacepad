@@ -189,7 +189,7 @@ test('a display can be linked to a profile from the configuration screen', funct
     expect($display->fresh()->display_profile_id)->toBe($profile->id);
 });
 
-test('the configuration screen names the followed profile without offering to switch it', function () {
+test('the configuration screen names the followed profile and offers to switch it', function () {
     $profile = DisplayProfile::factory()->create(['workspace_id' => $this->workspace->id, 'name' => 'Ground floor']);
     $display = Display::factory()->create([
         'workspace_id' => $this->workspace->id,
@@ -206,8 +206,10 @@ test('the configuration screen names the followed profile without offering to sw
             ->where('profile.editUrl', route('profiles.edit', $profile))
             // Nothing deviates yet, so there is nothing to reset.
             ->where('profile.deviates', false)
-            // Linking and unlinking belong to the Displays page, which can do it in bulk.
-            ->missing('profiles'));
+            // The profile is where the settings come from, so it is picked here too (the Displays
+            // page still does it in bulk).
+            ->where('profile.id', $profile->id)
+            ->where('profiles', [['id' => $profile->id, 'name' => 'Ground floor']]));
 });
 
 test('the reset action appears only once a section has its own values', function () {
@@ -231,7 +233,7 @@ test('the reset action appears only once a section has its own values', function
             ->where('values.text_available', 'Override'));
 });
 
-test('a display without a profile is told so instead of being offered a picker', function () {
+test('a display without a profile is offered the picker with no profile chosen', function () {
     $display = Display::factory()->create([
         'workspace_id' => $this->workspace->id,
         'user_id' => $this->user->id,
@@ -243,7 +245,7 @@ test('a display without a profile is told so instead of being offered a picker',
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page->component('Configure/Index')
             ->where('profile', null)
-            ->missing('profiles'));
+            ->where('profiles', []));
 });
 
 test('resetting a display to its profile removes its own settings', function () {

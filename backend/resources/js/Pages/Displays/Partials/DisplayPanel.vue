@@ -64,12 +64,12 @@ const heading = 'text-xs font-semibold tracking-[0.04em] text-muted uppercase';
 
             <!-- One main action, the others as a quiet group, delete apart on the right. -->
             <div class="flex items-center gap-2 border-b border-line px-6 py-3.5">
-                <!-- The same two as on the display's row, with the same icons and colours: Edit (blue) (names,
-                     location, calendar; for everyone) and Customize (violet; look, behaviour; Pro). -->
+                <!-- The two ways to change a display, each with one job: Edit details (blue; names, location,
+                     calendar; for everyone) and Customize (violet; profile, look, behaviour; Pro). -->
                 <button type="button" class="sp-btn sp-btn-info h-9 flex-1 px-3 text-[13px] whitespace-nowrap" @click="emit('edit')">
-                    <Icon name="pencil" :size="15" />Edit
+                    <Icon name="pencil" :size="15" />Edit details
                 </button>
-                <a v-if="hasPro" :href="`${display.urls.configure}#display`" class="sp-btn sp-btn-violet h-9 flex-1 px-3 text-[13px] whitespace-nowrap">
+                <a v-if="hasPro" :href="display.urls.configure" class="sp-btn sp-btn-violet h-9 flex-1 px-3 text-[13px] whitespace-nowrap">
                     <Icon name="settings" :size="15" />Customize
                 </a>
                 <button v-else type="button" title="Customizing a display is part of Pro" class="sp-btn sp-btn-violet h-9 flex-1 px-3 text-[13px] whitespace-nowrap" @click="openUpgrade('configure')">
@@ -179,7 +179,7 @@ const heading = 'text-xs font-semibold tracking-[0.04em] text-muted uppercase';
                                 <span class="text-xs text-muted">{{ display.hasOwnSettings ? 'Uses its own settings' : 'Uses the default settings' }}</span>
                             </template>
                         </span>
-                        <a v-if="hasPro" :href="display.urls.configure" class="text-xs font-semibold text-navy hover:underline">Edit</a>
+                        <a v-if="hasPro" :href="`${display.urls.configure}#profile`" class="text-xs font-semibold text-navy hover:underline">Change</a>
                     </div>
                 </section>
 

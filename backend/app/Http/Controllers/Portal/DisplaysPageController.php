@@ -9,6 +9,7 @@ use App\Models\Calendar;
 use App\Models\Device;
 use App\Models\Display;
 use App\Models\DisplayProfile;
+use App\Support\DisplayEdit;
 use App\Support\PortalEvents;
 use App\Support\PortalShell;
 use App\Support\TabletAppVersion;
@@ -119,16 +120,8 @@ class DisplaysPageController extends Controller
         return [
             'id' => $display->id,
             'name' => $display->name,
-            // The basics anyone who manages the display can change, Pro or not: see the Edit window.
-            'edit' => [
-                'name' => $display->name,
-                'displayName' => $display->display_name,
-                'location' => $display->location,
-                'capacity' => $display->capacity,
-                'url' => route('displays.update', $display),
-                'calendar' => $display->calendar?->name,
-                'calendarOptions' => route('displays.calendar.options', $display),
-            ],
+            // The basics anyone who manages the display can change, Pro or not: see the Edit details window.
+            'edit' => DisplayEdit::payload($display),
             'displayName' => $display->display_name,
             'status' => $display->status?->value,
             'statusLabel' => $display->status?->label(),

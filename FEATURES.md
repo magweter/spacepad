@@ -142,22 +142,23 @@ profile or holds its own values — see [Display Profiles](#display-profiles-pro
 
 ### The two names
 
-Every display carries two names, both editable from the Display information block at the top of the
-Configure display screen (they used to be settable only while creating the display):
+Every display carries two names, both changed in the **Edit details** window (from the display's
+"more" menu, its Details panel, or the Details card at the top of Customize, which only shows
+them). Customize holds no field that Edit details has, so every setting has one place:
 
 | Name | Where it is used |
 |---|---|
 | **Display name** | Dashboard only, to tell displays apart. Listed by the tablet's setup wizard and under **Used by** on a profile, so it should be unique per display. |
 | **Room name** | Printed in the top right corner of the tablet. Several displays may share it on purpose — a building or floor name, for instance. |
 
-The same block holds an optional **location** (up to 64 characters, e.g. "Floor 1") and **seat count**
+The same window holds an optional **location** (up to 64 characters, e.g. "Floor 1") and **seat count**
 (1 to 999). The tablet prints them in small text under the room name as one line, "Floor 1, 12 seats",
 or whichever of the two is set; with neither, the room name stands alone. Emptying a field clears it.
 
 For a display on a **Google Workspace** or **Microsoft 365** room, both come from the directory:
 the floor (a number becomes "Floor 2", a Google floor section is added after a comma) and the
 capacity. A new display gets them from the room list the room picker fetched, without a second
-call. On Configure display, empty fields are filled in from the room and marked "Filled in from
+call. In Edit details, empty fields are filled in from the room and marked "Filled in from
 your calendar", and stored only on Save. The room list is kept for an hour per calendar account.
 A value someone typed is never replaced. CalDAV and personal calendars have no such data.
 
@@ -257,6 +258,9 @@ instead of one by one.
 - **Assigning** happens from the Displays tab: select displays with checkboxes and assign a profile in
   bulk, or unlink them. Assigning clears the selected displays' own settings so they genuinely follow
   the profile; a warning first states how many displays that affects. Unlinking keeps their values.
+- One display can also be linked, switched or unlinked in the **Profile** card on its Customize page.
+  There, sections with their own settings keep them (marked Own settings, with Follow profile next to
+  them); the other sections follow the new profile, or the defaults without one.
 - The Displays overview shows each display's linked profile, marked **Customised** when at least one
   section deviates. The profile's own **Used by** list names each display by its display name, which
   is the unique one.
@@ -397,8 +401,8 @@ them whether it is on Pro and who to ask. They leave a workspace from Settings.
   or making a board, can be ticked off by hand and unticked again). The calendars figure is a health check: all connected and
   reachable, or what needs fixing. Read from the cached events, so it never calls a calendar provider
 - **The overview stays quiet** — its Displays card shows the displays that need a look first (no sort
-  menu); a click on a row opens the details window, and Edit, Customize, Pause and Delete sit in the
-  row's menu. The Profile column only shows when a display uses a profile. Boards and Profiles rows
+  menu); a click on a row opens the details window, and Edit details, Customize, Pause and Delete sit
+  in the row's menu. The Profile column only shows when a display uses a profile. Boards and Profiles rows
   open their editor on a click (a board keeps an icon to open it), and each card links to its full
   page at the bottom ("Show all 9 displays") once it holds more than it shows
 - **Sorting displays** — the Displays page has a Sort
@@ -415,11 +419,13 @@ them whether it is on Pro and who to ask. They leave a workspace from Settings.
   same flow with that account picked. When an account lost access, the room step offers "Sign in
   again" for it right there. Connecting a calendar is one window everywhere: Microsoft 365, Google
   Workspace or CalDAV, where CalDAV asks for the server details in the window itself
-- **Display actions** — every display row (Displays page and overview) has Details, Edit (names and
-  location) and Customize (look and behaviour) inline; Pause or resume, troubleshooting and delete sit
-  in the "more" menu. Edit opens a small window (name in the portal, room name on the tablet, location,
+- **Display actions** — every display row on the Displays page has Details and Customize (profile,
+  look and behaviour) inline; Edit details (names, location, calendar), pause or resume,
+  troubleshooting and delete sit in the "more" menu. The Details panel has Edit details and Customize
+  side by side. Edit details opens a small window (name in the portal, room name on the tablet, location,
   seats, and the room or calendar it shows, picked from the workspace's connected accounts with a link
   to connect another one) and is free on every plan; on a free workspace only Customize explains Pro.
+  The two never overlap: Edit details is what the display is, Customize is how it looks and behaves.
   The Devices column counts the tablets on a display (an info icon lists them with online state) and
   shows when its calendar last synced; under the display name sits the room name on the tablet
 - **Advertisement** is a workspace feature an admin switches on (Admin, Workspaces). Without it the

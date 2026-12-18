@@ -5,6 +5,7 @@ use App\Enums\UsageType;
 use App\Helpers\DisplaySettings;
 use App\Models\Device;
 use App\Models\Display;
+use App\Models\DisplayProfile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -46,8 +47,43 @@ test('the configure page gets the display, its values and the urls it posts to',
             ->where('values.font_size_title', 'normal')
             ->where('images.logo.url', null)
             ->has('options.fontSizeElements', count(DisplaySettings::FONT_SIZE_ELEMENTS))
-            ->where('urls.rename', route('displays.update', $this->display))
+            // The details are only shown here; they change in the same Edit details window the
+            // Displays page opens, so the page carries its data instead of a form of its own.
+            ->where('edit.url', route('displays.update', $this->display))
+            ->where('edit.displayName', 'Boardroom')
+            ->where('urls.profile', route('displays.profile.update', $this->display))
             ->where('urls.back', route('displays.index')));
+});
+
+test('the configure page lists the workspace profiles to follow', function () {
+    $profile = DisplayProfile::factory()->create(['workspace_id' => $this->workspace->id, 'name' => 'Standard']);
+    $this->display->update(['display_profile_id' => $profile->id]);
+
+    $this->actingAs($this->user)
+        ->get(route('displays.configure', $this->display))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('profiles', [['id' => $profile->id, 'name' => 'Standard']])
+            ->where('profile.id', $profile->id));
+});
+
+test('changing the profile on the configure page keeps sections with their own settings', function () {
+    $profile = DisplayProfile::factory()->create(['workspace_id' => $this->workspace->id, 'name' => 'Standard']);
+    DisplaySettings::setFontFamily($this->display, 'Lato');
+
+    $this->actingAs($this->user)
+        ->put(route('displays.profile.update', $this->display), ['display_profile_id' => $profile->id])
+        ->assertRedirect(route('displays.configure', $this->display));
+
+    $this->display->refresh();
+    expect($this->display->display_profile_id)->toBe($profile->id)
+        ->and(DisplaySettings::sectionFollowsProfile($this->display, 'branding'))->toBeFalse();
+
+    $this->actingAs($this->user)
+        ->put(route('displays.profile.update', $this->display), ['display_profile_id' => null])
+        ->assertRedirect(route('displays.configure', $this->display));
+
+    expect($this->display->refresh()->display_profile_id)->toBeNull();
 });
 
 test('a section saves through the multipart post the page sends', function () {
