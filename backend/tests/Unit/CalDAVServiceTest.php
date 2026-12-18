@@ -125,3 +125,41 @@ test('caldav does not treat malformed XML as an empty calendar', function () {
     expect(fn () => (new CalDAVService)->parseEvents('<d:multistatus xmlns:d="DAV:">'))
         ->toThrow(UnexpectedValueException::class, 'Invalid XML in CalDAV response');
 });
+
+test('caldav leaves out a calendar it cannot place on the server and lists the others', function () {
+    $origin = 'https://dav.example.test';
+    $account = new CalDAVAccount(['url' => $origin.'/dav', 'username' => 'user', 'password' => 'password']);
+    $client = Mockery::mock(Client::class.'[send]', [['baseUri' => $account->url]]);
+    $service = Mockery::mock(CalDAVService::class)->makePartial()->shouldAllowMockingProtectedMethods();
+    $service->shouldReceive('makeClient')->once()->andReturn($client);
+
+    $client->shouldReceive('send')->once()->ordered()
+        ->with(Mockery::on(fn (RequestInterface $request) => $request->getMethod() === 'PROPFIND'
+            && $request->getUrl() === $origin.'/dav' && $request->getHeader('Depth') === '0'))
+        ->andReturn(caldavPropertyResponse('/dav', ''));
+
+    $calendar = fn (string $href, string $name) => <<<XML
+        <d:response>
+            <d:href>{$href}</d:href>
+            <d:propstat>
+                <d:prop>
+                    <d:resourcetype><d:collection/><c:calendar/></d:resourcetype>
+                    <d:displayname>{$name}</d:displayname>
+                </d:prop>
+                <d:status>HTTP/1.1 200 OK</d:status>
+            </d:propstat>
+        </d:response>
+        XML;
+
+    $client->shouldReceive('send')->once()->ordered()
+        ->with(Mockery::on(fn (RequestInterface $request) => $request->getMethod() === 'PROPFIND'
+            && $request->getUrl() === $origin.'/dav/calendars/user/' && $request->getHeader('Depth') === '1'))
+        ->andReturn(new Response(207, [], '<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">'
+            .$calendar('calendars/user/odd/', 'Odd')
+            .$calendar('/dav/calendars/user/boardroom/', 'Boardroom')
+            .'</d:multistatus>'));
+
+    expect($service->fetchCalendars($account))->toBe([
+        ['id' => $origin.'/dav/calendars/user/boardroom/', 'name' => 'Boardroom', 'description' => ''],
+    ]);
+});

@@ -63,9 +63,11 @@ class CalDAVService
                     continue;
                 }
 
+                // A calendar whose address we cannot place on this server is left out, so the
+                // others can still be chosen.
                 $id = $this->urlOnServer($this->client, $path);
                 if ($id === null) {
-                    throw new UnexpectedValueException('Invalid calendar URL in CalDAV response');
+                    continue;
                 }
 
                 $calendars[] = [
