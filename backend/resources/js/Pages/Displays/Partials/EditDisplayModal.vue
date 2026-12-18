@@ -1,9 +1,10 @@
 <script setup>
-// Edit a display's basics: its name in the portal, the room name on the tablet, where the room is,
+// Edit a display's details: its name in the portal, the room name on the tablet, where the room is,
 // and which room or calendar it shows. Free for anyone who manages the display; Customize (look and
-// behaviour) is the Pro part. A calendar account that is not connected yet is added on the
+// behaviour) is the Pro part, and holds none of these fields. The Displays page, the overview and
+// the Customize page all open this same window. A calendar account that is not connected yet is added on the
 // Calendars page, which the window links to.
-import { computed, ref, watch } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { Link, useForm } from '@inertiajs/vue3';
 import Modal from '../../../DesignSystem/Modal.vue';
 import Button from '../../../DesignSystem/Button.vue';
@@ -11,11 +12,13 @@ import Icon from '../../../Components/Icon.vue';
 import { requestJson } from '../../../Composables/http';
 import { inputClass } from '../../Configure/Partials/fields';
 
-// { name, displayName, location, capacity, url, calendar, calendarOptions }
+// { name, displayName, location, capacity, url, calendar, calendarOptions, suggestion? }
+// suggestion: floor and seats the calendar provider has for the room, filled in while empty.
 const props = defineProps({ edit: { type: Object, default: null } });
 const emit = defineEmits(['close', 'saved']);
 
 const form = useForm({ name: '', display_name: '', location: '', capacity: '' });
+const suggested = reactive({ location: null, capacity: null });
 const calendarForm = useForm({ provider: '', account: '', room: null, calendar: null });
 
 // Switching the calendar: closed until "Change", then the accounts and their rooms load.
@@ -31,6 +34,11 @@ watch(() => props.edit, (e) => {
     form.defaults({ name: e.name ?? '', display_name: e.displayName ?? '', location: e.location ?? '', capacity: e.capacity ?? '' });
     form.reset();
     form.clearErrors();
+    // Filled in, not stored: the form counts as changed, so Save keeps them.
+    suggested.location = e.location == null && e.suggestion?.location ? e.suggestion.location : null;
+    suggested.capacity = e.capacity == null && e.suggestion?.capacity ? e.suggestion.capacity : null;
+    if (suggested.location) form.location = suggested.location;
+    if (suggested.capacity) form.capacity = suggested.capacity;
     calendarForm.reset();
     calendarForm.clearErrors();
     changing.value = false;
@@ -109,7 +117,7 @@ const error = 'text-xs text-reserved-text';
 </script>
 
 <template>
-    <Modal :open="!!edit" title="Edit display" @close="emit('close')">
+    <Modal :open="!!edit" title="Edit details" @close="emit('close')">
         <form id="edit-display" class="flex flex-col gap-4" @submit.prevent="save">
             <label class="flex flex-col gap-1.5">
                 <span :class="label">Name in the portal</span>
@@ -133,6 +141,7 @@ const error = 'text-xs text-reserved-text';
                     <span v-if="form.errors.capacity" :class="error">{{ form.errors.capacity }}</span>
                 </label>
             </div>
+            <p v-if="suggested.location || suggested.capacity" class="-mt-2 text-xs text-muted">Filled in from your calendar. Save to keep it.</p>
 
             <!-- The room or calendar this display shows. -->
             <div class="flex flex-col gap-2 rounded-md border border-line p-3">

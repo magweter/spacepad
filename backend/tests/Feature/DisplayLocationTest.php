@@ -77,7 +77,7 @@ test('the configure page shows the current values', function () {
         ->assertInertia(fn (Assert $page) => $page->component('Configure/Index')
             ->where('display.location', 'Floor 1')
             ->where('display.capacity', 12)
-            ->where('display.roomSuggestion', null));
+            ->where('edit.suggestion', null));
 });
 
 test('the location and seat count reach the tablet', function () {

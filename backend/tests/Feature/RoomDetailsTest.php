@@ -90,7 +90,7 @@ test('the configure page fills in the floor and seats from Microsoft 365', funct
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page->component('Configure/Index')
             ->where('display.location', null)
-            ->where('display.roomSuggestion', ['location' => 'Floor 1', 'capacity' => 12]));
+            ->where('edit.suggestion', ['location' => 'Floor 1', 'capacity' => 12]));
 
     // Only offered: nothing is stored until Save.
     expect($display->fresh()->location)->toBeNull();
@@ -125,7 +125,7 @@ test('a value someone typed is never replaced', function () {
     // Both are set now, so nothing is offered any more.
     $this->actingAs($this->user)
         ->get(route('displays.configure', $display))
-        ->assertInertia(fn (Assert $page) => $page->where('display.location', 'Wing B')->where('display.roomSuggestion', null));
+        ->assertInertia(fn (Assert $page) => $page->where('display.location', 'Wing B')->where('edit.suggestion', null));
 });
 
 test('a display created in the setup wizard gets the floor and seats from its room list', function () {
@@ -200,7 +200,7 @@ test('a provider that cannot be reached leaves the fields empty', function () {
     $this->actingAs($this->user)
         ->get(route('displays.configure', $display))
         ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->where('display.roomSuggestion', null));
+        ->assertInertia(fn (Assert $page) => $page->where('edit.suggestion', null));
 });
 
 test('the setup wizard lists every room of a tenant with more rooms than one page', function () {

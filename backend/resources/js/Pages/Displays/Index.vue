@@ -241,8 +241,8 @@ const fieldClass = 'rounded-md border border-line bg-surface px-3 py-2 text-[13p
                                 <span v-else class="text-[13px] text-muted">-</span>
                             </span>
                             <span class="cursor-default" @click.stop>
-                                <DisplayActions :configure-url="d.urls.configure" :has-pro="hasPro" @details="open(d.id)" @edit="editing = d.edit">
-                                    <RowMenu :display="d" :has-pro="hasPro" @toggle="actions.toggle(d)" @make-active="actions.makeActive(d)" @diagnose="actions.diagnose(d)" @remove="actions.remove(d)" />
+                                <DisplayActions :configure-url="d.urls.configure" :has-pro="hasPro" @details="open(d.id)">
+                                    <RowMenu :display="d" :has-pro="hasPro" @edit="editing = d.edit" @toggle="actions.toggle(d)" @make-active="actions.makeActive(d)" @diagnose="actions.diagnose(d)" @remove="actions.remove(d)" />
                                 </DisplayActions>
                             </span>
                         </div>

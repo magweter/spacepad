@@ -64,16 +64,8 @@ final class PortalRooms
                 ->map(fn ($e) => PortalSchedule::event($e, $grace, auth()->user()))
                 ->sortBy('start')->values()->all(),
             'location' => $display->location,
-            // The basics anyone who manages the display can change, Pro or not: see the Edit window.
-            'edit' => [
-                'name' => $display->name,
-                'displayName' => $display->display_name,
-                'location' => $display->location,
-                'capacity' => $display->capacity,
-                'url' => route('displays.update', $display),
-                'calendar' => $display->calendar?->name,
-                'calendarOptions' => route('displays.calendar.options', $display),
-            ],
+            // The basics anyone who manages the display can change, Pro or not: see the Edit details window.
+            'edit' => DisplayEdit::payload($display),
             'calendar' => $display->calendar ? [
                 'name' => $display->calendar->name,
                 'provider' => match (true) {
