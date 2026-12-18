@@ -145,6 +145,23 @@ class CalDAVService
             : null;
     }
 
+    /**
+     * The address of a calendar, or of an event in it, on the account's own server. The calendar ID
+     * is stored from what the portal sent, and every request carries the account's credentials, so an
+     * address that resolves to any other host is refused here. On the hosted service only the
+     * account's own address was checked against our network before it was saved.
+     */
+    private function onAccountServer(string $url): string
+    {
+        $absolute = $this->client->getAbsoluteUrl($url);
+
+        if (! str_starts_with($absolute, $this->client->getAbsoluteUrl('/'))) {
+            throw new UnexpectedValueException('Calendar is not on the CalDAV server of this account');
+        }
+
+        return $absolute;
+    }
+
     public function fetchEvents(
         CalDAVAccount $caldavAccount,
         string $calendarId,
@@ -171,7 +188,7 @@ class CalDAVService
 XML;
 
         try {
-            $response = $this->client->request('REPORT', $calendarId, $query, [
+            $response = $this->client->request('REPORT', $this->onAccountServer($calendarId), $query, [
                 'Depth' => 1,
                 'Content-Type' => 'application/xml; charset=utf-8',
             ]);
@@ -312,7 +329,7 @@ XML;
         try {
             // PUT the event to the calendar - trim trailing slash from calendarId to avoid double slashes
             $path = rtrim($calendarId, '/').'/'.$filename;
-            $response = $this->client->request('PUT', $path, $vcalendar->serialize(), [
+            $response = $this->client->request('PUT', $this->onAccountServer($path), $vcalendar->serialize(), [
                 'Content-Type' => 'text/calendar; charset=utf-8',
             ]);
 
@@ -344,7 +361,7 @@ XML;
         try {
             // DELETE the event from the calendar - trim trailing slash from calendarId to avoid double slashes
             $path = rtrim($calendarId, '/').'/'.$filename;
-            $response = $this->client->request('DELETE', $path);
+            $response = $this->client->request('DELETE', $this->onAccountServer($path));
 
             if ($response['statusCode'] < 200 || $response['statusCode'] >= 300) {
                 throw new \Exception("Failed to delete CalDAV event: Status code {$response['statusCode']}");
