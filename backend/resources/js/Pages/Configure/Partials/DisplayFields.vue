@@ -43,8 +43,8 @@ const timelineHelp = (value) => timelineOptions.find((o) => o.value === value)?.
         </SettingRow>
         <!-- The password belongs to the LED toggle, so both sit in one row. -->
         <div :class="['flex flex-col', form.led_enabled && 'pb-3']">
-            <SettingRow style="border-bottom: 0" label="LED strips follow the room state" help="For displays with LED strips around the screen: Philips signage displays and Qbic TD-1050 and TD-1060 panels. Other tablets ignore this setting.">
-                <Toggle v-model="form.led_enabled" label="LED strips follow the room state" />
+            <SettingRow style="border-bottom: 0" label="Enable device LED strips" help="When enabled, Philips and Qbic displays with LED strips show the colour of the room state: green when free, red when in use, orange when a meeting is about to start or end.">
+                <Toggle v-model="form.led_enabled" label="Enable device LED strips" />
             </SettingRow>
             <div v-if="form.led_enabled" class="flex flex-col gap-2 rounded-lg border border-line-soft bg-surface-raised p-3.5">
                 <label for="led_password" class="text-[13px] font-medium">
