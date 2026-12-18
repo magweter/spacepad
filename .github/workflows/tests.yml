@@ -8,13 +8,19 @@ on:
     paths:
       - 'backend/**'
       - '.github/workflows/tests.yml'
+  # No paths filter on pull requests: `test` is a required check on main and dev, and a required
+  # check that never starts (a PR that only touches app/ or docs) blocks the merge for good.
   pull_request:
     branches:
       - main
       - dev
-    paths:
-      - 'backend/**'
   workflow_dispatch:
+
+# Read-only on purpose, independent of the repository default. Pull requests from forks get a
+# read-only token and no secrets anyway; this keeps branch pushes and same-repo PRs (Renovate) the
+# same.
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -71,4 +77,6 @@ jobs:
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           file: backend/coverage.xml
-          fail_ci_if_error: true 
+          # A pull request from a fork gets no secrets, so the token is empty there and the upload
+          # may be refused. That must not turn an outside contributor's passing tests red.
+          fail_ci_if_error: ${{ github.event.pull_request.head.repo.fork != true }} 
