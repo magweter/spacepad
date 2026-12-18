@@ -115,3 +115,6 @@ tree-shakes it out. The entry is a "LED test" button on the display picker (`Dis
 - Test without hardware: `python3 tools/fake_sicp_server.py` (port 5000, `--mode nack|nav|silent`
   for failure cases), then on an Android emulator `adb reverse tcp:5000 tcp:5000` and
   `fvm flutter run -d <emulator> --dart-define=LED_TEST=true`.
+- Qbic panels without hardware: `python3 tools/fake_qbic_server.py` (port 8080, factory password,
+  `--password`, `--token-ttl` to test token renewal, `--mode error|slow|noleds|badjson` for failure
+  cases). It prints every colour it receives. The driver is only picked on a TD-1050/TD-1060 model.
