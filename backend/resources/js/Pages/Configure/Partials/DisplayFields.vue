@@ -43,7 +43,7 @@ const timelineHelp = (value) => timelineOptions.find((o) => o.value === value)?.
         </SettingRow>
         <!-- The password belongs to the LED toggle, so both sit in one row. -->
         <div :class="['flex flex-col', form.led_enabled && 'pb-3']">
-            <SettingRow style="border-bottom: 0" label="Device LED strips" help="When enabled, Philips and Qbic displays with LED strips show the colour of the room state: green when free, red when in use, orange when a meeting is about to start or end.">
+            <SettingRow style="border-bottom: 0" label="Device LED strips" help="When enabled, Philips and Qbic displays with LED strips show the colour of the room state.">
                 <Toggle v-model="form.led_enabled" label="Device LED strips" />
             </SettingRow>
             <div v-if="form.led_enabled" class="flex flex-col gap-2 rounded-lg border border-line-soft bg-surface-raised p-3.5">
