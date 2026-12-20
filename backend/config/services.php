@@ -1,5 +1,7 @@
 <?php
 
+use App\Support\OutboundHttp;
+
 return [
 
     /*
@@ -48,6 +50,8 @@ return [
         'redirect' => env('GOOGLE_REDIRECT_URI', 'https://'.env('DOMAIN').'/auth/google/callback'),
         'calendar_redirect' => env('GOOGLE_CALENDAR_REDIRECT_URI', 'https://'.env('DOMAIN').'/google-accounts/callback'),
         'webhook_url' => env('GOOGLE_WEBHOOK_URL', 'https://'.env('DOMAIN').'/api/webhook/google'),
+        // Options for Socialite's HTTP client when signing in with Google.
+        'guzzle' => OutboundHttp::defaults(),
     ],
 
     'azure_ad' => [
@@ -65,6 +69,8 @@ return [
         'client_secret' => env('MICROSOFT_CLIENT_SECRET', env('AZURE_AD_CLIENT_SECRET')),
         'redirect' => env('MICROSOFT_REDIRECT_URI', 'https://'.env('DOMAIN').'/auth/microsoft/callback'),
         'proxy' => env('PROXY'),  // Optional, will be used for all requests
+        // Options for Socialite's HTTP client when signing in with Microsoft.
+        'guzzle' => OutboundHttp::defaults(),
     ],
 
     'caldav' => [

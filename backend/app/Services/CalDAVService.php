@@ -20,6 +20,11 @@ class CalDAVService
 
     private const CURRENT_USER_PRINCIPAL = '{DAV:}current-user-principal';
 
+    /** Seconds a call to a CalDAV server may take; a tablet waits on the events call. */
+    private const REQUEST_TIMEOUT = 10;
+
+    private const CONNECT_TIMEOUT = 5;
+
     private Client $client;
 
     public function __construct()
@@ -433,13 +438,18 @@ XML;
      */
     protected function makeClient(array $settings): Client
     {
-        if (config('settings.is_self_hosted')) {
-            return new Client($settings);
-        }
+        $client = config('settings.is_self_hosted')
+            ? new Client($settings)
+            : new class($settings) extends Client
+            {
+                protected $maxRedirects = 0;
+            };
 
-        return new class($settings) extends Client
-        {
-            protected $maxRedirects = 0;
-        };
+        // Events are read inside a tablet's request. Without these curl waits for ever on a
+        // server that does not answer, and the tablet gets a 504 from nginx after 99 seconds.
+        $client->addCurlSetting(CURLOPT_TIMEOUT, self::REQUEST_TIMEOUT);
+        $client->addCurlSetting(CURLOPT_CONNECTTIMEOUT, self::CONNECT_TIMEOUT);
+
+        return $client;
     }
 }
