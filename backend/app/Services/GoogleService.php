@@ -23,6 +23,7 @@ use Google\Service\Calendar\EventDateTime;
 use Google\Service\Directory;
 use Google\Service\Exception as GoogleServiceException;
 use Google\Service\Oauth2;
+use GuzzleHttp\Client as GuzzleClient;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Crypt;
@@ -30,11 +31,20 @@ use Illuminate\Support\Facades\Storage;
 
 class GoogleService
 {
+    /**
+     * Seconds a call to Google may take. Events and the token refresh run inside a tablet's
+     * request: without a limit a call that hung held it until nginx gave up after 99 seconds
+     * and answered 504. A tablet now gets an error after 10 and tries again.
+     */
+    private const REQUEST_TIMEOUT = 10;
+
+    private const CONNECT_TIMEOUT = 5;
+
     private Client $client;
 
     public function __construct()
     {
-        $this->client = new Client;
+        $this->client = self::newClient();
         $this->client->setClientId(config('services.google.client_id'));
         $this->client->setClientSecret(config('services.google.client_secret'));
         $this->client->setRedirectUri(config('services.google.calendar_redirect'));
@@ -593,6 +603,24 @@ class GoogleService
     }
 
     /**
+     * A Google client whose HTTP calls give up instead of waiting for ever. The base URI and
+     * http_errors are what Google's own default client sets: without them relative API paths
+     * have no host and an error answer throws inside Guzzle instead of reaching our handling.
+     */
+    private static function newClient(): Client
+    {
+        $client = new Client;
+        $client->setHttpClient(new GuzzleClient([
+            'base_uri' => $client->getConfig('base_path'),
+            'http_errors' => false,
+            'timeout' => self::REQUEST_TIMEOUT,
+            'connect_timeout' => self::CONNECT_TIMEOUT,
+        ]));
+
+        return $client;
+    }
+
+    /**
      * Create a Google Calendar client authenticated with service account.
      *
      * @throws Exception
@@ -617,7 +645,7 @@ class GoogleService
             throw new Exception('Invalid service account JSON file.');
         }
 
-        $client = new Client;
+        $client = self::newClient();
         // setAuthConfig() can accept either a file path or an array
         // Using array avoids creating temporary files with sensitive data
         $client->setAuthConfig($serviceAccountData);

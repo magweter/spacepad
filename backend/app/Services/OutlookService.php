@@ -152,7 +152,7 @@ class OutlookService
             return $cached;
         }
 
-        $response = Http::asForm()->post(
+        $response = Http::asForm()->timeout(self::REQUEST_TIMEOUT)->connectTimeout(self::CONNECT_TIMEOUT)->post(
             "https://login.microsoftonline.com/{$tenantId}/oauth2/v2.0/token",
             [
                 'grant_type' => 'client_credentials',
