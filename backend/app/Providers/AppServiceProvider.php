@@ -11,6 +11,7 @@ use App\Observers\BoardObserver;
 use App\Observers\DisplayObserver;
 use App\Observers\EventObserver;
 use App\Observers\WorkspaceObserver;
+use App\Support\OutboundHttp;
 use Illuminate\Auth\Events\Authenticated;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Foundation\Events\DiagnosingHealth;
@@ -18,6 +19,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Sanctum\Sanctum;
@@ -47,6 +49,10 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Sanctum::usePersonalAccessTokenModel(PersonalAccessToken::class);
+
+        // Every call to another service gives up after a while instead of Laravel's 30 seconds
+        // (see OutboundHttp). A call that sets its own timeout still wins.
+        Http::globalOptions(OutboundHttp::defaults());
 
         // Tie errors to the signed-in user by id only (no e-mail or IP), so Sentry can tell
         // one person hitting several errors apart from several people hitting one.

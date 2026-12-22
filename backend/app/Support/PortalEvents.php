@@ -52,7 +52,7 @@ class PortalEvents
             return null;
         }
 
-        Http::globalOptions(['timeout' => self::CALL_TIMEOUT_SECONDS, 'connect_timeout' => 2]);
+        Http::globalOptions([...OutboundHttp::defaults(), 'timeout' => self::CALL_TIMEOUT_SECONDS, 'connect_timeout' => 2]);
 
         try {
             $events = app(EventService::class)->getEventsForDisplay($display->id);
@@ -65,7 +65,7 @@ class PortalEvents
 
             return null;
         } finally {
-            Http::globalOptions([]);
+            Http::globalOptions(OutboundHttp::defaults());
         }
     }
 
