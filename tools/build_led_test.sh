@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the Android LED test APK (Philips SICP test page enabled).
+# Builds the Android LED test APK (test page for Philips SICP and Qbic LEDs enabled).
 # Output: app/build/app/outputs/flutter-apk/app-release.apk
 set -euo pipefail
 

@@ -45,6 +45,7 @@ class DisplaySettingsForm
             'show_meeting_location' => $ds::getShowMeetingLocation($display),
             'all_day_events_block' => $ds::isAllDayEventsBlocking($display),
             'led_enabled' => $ds::isLedEnabled($display),
+            'led_password' => $ds::getLedPassword($display) ?? '',
 
             'text_available' => $ds::getAvailableText($display) ?? '',
             'text_transitioning' => $ds::getTransitioningText($display) ?? '',
@@ -95,6 +96,7 @@ class DisplaySettingsForm
             'show_meeting_location' => false,
             'all_day_events_block' => true,
             'led_enabled' => false,
+            'led_password' => '',
 
             'text_available' => '',
             'text_transitioning' => '',

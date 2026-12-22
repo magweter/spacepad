@@ -26,6 +26,8 @@ return Application::configure(basePath: dirname(__DIR__))
         },
     )
     ->withMiddleware(function (Middleware $middleware) {
+        $middleware->trimStrings(except: ['led_password']);
+
         // Which proxies may tell us the client's address through X-Forwarded-*. Every IP based
         // limiter (login, pairing, invitations) keys on that address, so trusting every source
         // lets a client that reaches the app directly pick its own address and sidestep them.

@@ -1,28 +1,28 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:device_info_plus/device_info_plus.dart';
 import 'package:spacepad/models/led_color.dart';
-import 'package:spacepad/services/sicp_service.dart';
+import 'package:spacepad/services/led/led_driver.dart';
+import 'package:spacepad/services/led/qbic_led_driver.dart';
+import 'package:spacepad/services/led/sicp_led_driver.dart';
 
-/// Drives the LED strips on a Philips SICP display from the room state.
+typedef _LedRequest = ({LedColor color, String? password});
+
+/// Drives the LED strips on the display housing from the room state.
 ///
-/// The tablet is the display, so the strips are reached over SICP on the loopback address with
-/// the Philips defaults (port 5000, monitor 1), the same values the LED test page starts with.
-/// The dashboard asks for a colour every second; this class sends it only when it changed, when
-/// the previous attempt failed a while ago, or when it is time to re-assert it (a display that
-/// rebooted comes back with its strips off).
+/// A [LedDriver] speaks to the hardware: SICP for Philips signage displays, the local REST API for
+/// Qbic panels. The dashboard asks for a colour every second; this class sends it only when the
+/// colour or password changed, when retrying a failure, or when it is time to re-assert it.
 class LedService {
-  LedService._() : this.withSender(_sicpSender);
+  LedService._() : this.withDriver(_detectDriver());
 
-  /// Testing seam: [send] replaces the SICP round trip and [now] the clock.
-  LedService.withSender(Future<SicpResult> Function(LedColor color) send, {DateTime Function()? now})
-      : _send = send,
+  /// Testing seam: [driver] replaces the hardware and [now] the clock.
+  LedService.withDriver(FutureOr<LedDriver> driver, {DateTime Function()? now})
+      : _driver = Future.value(driver),
         _now = now ?? DateTime.now;
 
   static final LedService instance = LedService._();
-
-  static const String host = '127.0.0.1';
-  static const int port = 5000;
-  static const int monitorId = 1;
 
   /// How long a colour is trusted to still be on the strips before it is sent again.
   static const Duration reassertAfter = Duration(minutes: 5);
@@ -31,51 +31,89 @@ class LedService {
   /// reachable does not knock on the port every second.
   static const Duration retryAfter = Duration(seconds: 30);
 
-  final Future<SicpResult> Function(LedColor color) _send;
+  final Future<LedDriver> _driver;
   final DateTime Function() _now;
 
-  LedColor? _lastColor;
+  _LedRequest? _lastAttempt;
   DateTime? _lastSentAt;
   bool _lastOk = false;
-  bool _busy = false;
+  _LedRequest? _pending;
+  Future<void>? _sending;
 
   /// The colour that belongs to a room state, as the test page let the customer approve them.
   ///
   /// Same precedence as the coloured border on the dashboard: a meeting about to start or end
   /// (or waiting for a check-in) is orange, a running meeting red, otherwise green.
-  static LedColor colorFor({required bool reserved, required bool transitioning, required bool checkInActive}) {
+  static LedColor colorFor(
+      {required bool reserved,
+      required bool transitioning,
+      required bool checkInActive}) {
     if (transitioning || checkInActive) return LedColor.orange;
     if (reserved) return LedColor.red;
     return LedColor.green;
   }
 
   /// Puts [color] on the strips when that is not already known to be the case.
-  Future<void> apply(LedColor color) async {
-    if (_busy) return;
+  ///
+  /// [password] is the display's LED password from the portal, for drivers that need one.
+  Future<void> apply(LedColor color, {String? password}) {
+    // Keep only the latest state. Off and room-picker white have no later tick to resend them.
+    _pending = (color: color, password: password);
+    return _sending ??= _sendPending();
+  }
 
-    final now = _now();
-    if (identical(color, _lastColor) && _lastSentAt != null) {
-      final age = now.difference(_lastSentAt!);
+  Future<void> _sendPending() async {
+    try {
+      while (_pending != null) {
+        final request = _pending!;
+        _pending = null;
+        await _sendIfNeeded(request);
+      }
+    } finally {
+      _sending = null;
+    }
+  }
+
+  Future<void> _sendIfNeeded(_LedRequest request) async {
+    if (request == _lastAttempt && _lastSentAt != null) {
+      final age = _now().difference(_lastSentAt!);
       if (_lastOk && age < reassertAfter) return;
       if (!_lastOk && age < retryAfter) return;
     }
 
-    _busy = true;
     try {
-      final result = await _send(color);
-      _lastColor = color;
-      _lastSentAt = _now();
-      _lastOk = result.ok;
+      final driver = await _driver;
+      _lastOk = await driver.show(request.color, password: request.password);
     } catch (_) {
-      _lastColor = color;
-      _lastSentAt = _now();
       _lastOk = false;
-    } finally {
-      _busy = false;
+    }
+    _lastAttempt = request;
+    _lastSentAt = _now();
+  }
+
+  /// Qbic panels are recognised by their manufacturer, brand or model name. Everything else gets SICP, the hardware this
+  /// was first built for; a tablet without strips simply finds nobody listening.
+  static Future<LedDriver> _detectDriver() async {
+    if (!Platform.isAndroid) return const SicpLedDriver();
+    try {
+      final info = await DeviceInfoPlugin().androidInfo;
+      return driverFor(
+          manufacturer: info.manufacturer,
+          brand: info.brand,
+          model: info.model);
+    } catch (_) {
+      // No model to go by: SICP, as before Qbic was supported.
+      return const SicpLedDriver();
     }
   }
 
-  static Future<SicpResult> _sicpSender(LedColor color) {
-    return SicpService.instance.setLed(host, port, monitorId, on: color.on, r: color.r, g: color.g, b: color.b);
+  /// The driver for an Android device, by what it says about itself.
+  static LedDriver driverFor(
+      {String manufacturer = '', String brand = '', String model = ''}) {
+    if (QbicLedDriver.supportsDevice(
+        manufacturer: manufacturer, brand: brand, model: model)) {
+      return QbicLedDriver();
+    }
+    return const SicpLedDriver();
   }
 }

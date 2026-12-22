@@ -71,6 +71,7 @@ class DisplaySettingSections
                     'show_meeting_location' => 'boolean',
                     'all_day_events_block' => 'boolean',
                     'led_enabled' => 'boolean',
+                    'led_password' => 'string',
                 ],
                 'display_only_keys' => [],
                 // 'view_schedule' used to be 'calendar_enabled'; see DisplaySettings::isCalendarEnabled().

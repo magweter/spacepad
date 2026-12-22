@@ -445,10 +445,11 @@ class ProfilesController extends Controller
         ProfileSettings::set($profile, 'check_in_minutes', (int) $request->input('check_in_minutes', 15), 'integer');
         ProfileSettings::set($profile, 'check_in_grace_period', (int) $request->input('check_in_grace_period', 5), 'integer');
 
-        // Text overrides — empty clears the key so displays fall back to their default.
-        foreach (['text_available', 'text_transitioning', 'text_reserved', 'text_checkin'] as $key) {
-            if (filled($request->input($key))) {
-                ProfileSettings::set($profile, $key, $request->input($key), 'string');
+        // Text overrides and the LED password — empty clears the key so displays fall back to their default.
+        foreach (['text_available', 'text_transitioning', 'text_reserved', 'text_checkin', 'led_password'] as $key) {
+            $value = $request->input($key);
+            if ($value !== null && $value !== '') {
+                ProfileSettings::set($profile, $key, $value, 'string');
             } else {
                 ProfileSettings::delete($profile, $key);
             }

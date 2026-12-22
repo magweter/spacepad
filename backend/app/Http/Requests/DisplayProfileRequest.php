@@ -40,6 +40,7 @@ class DisplayProfileRequest extends FormRequest
             'show_meeting_location' => 'boolean',
             'all_day_events_block' => 'boolean',
             'led_enabled' => 'boolean',
+            'led_password' => 'nullable|string|max:64',
             'advertisement_enabled' => 'boolean',
 
             // Numeric
